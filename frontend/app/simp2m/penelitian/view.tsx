@@ -32,10 +32,10 @@ type Proposal = {
   fundingSource?: string; ownerNuptk?: string; ownerStudyProgram?: string; ownerFaculty?: string; ownerPhone?: string; ownerEmail?: string; proposalYear?: number;
   teamDetails?: { id: number; name: string; code: string; nuptk: string; studyProgram: string; phone: string; email: string }[];
   officials?: {
-    kaprodi?: { name: string; nuptk: string };
-    dekan?: { name: string; nuptk: string };
-    ketuaLppm?: { name: string; nuptk: string };
-    rektor?: { name: string; nuptk: string };
+    kaprodi?: { name: string; nuptk: string; signatureTitle?: string };
+    dekan?: { name: string; nuptk: string; signatureTitle?: string };
+    ketuaLppm?: { name: string; nuptk: string; signatureTitle?: string };
+    rektor?: { name: string; nuptk: string; signatureTitle?: string };
   };
   updatedAt: string; data: ProposalData;
   roadmapImage: boolean; methodImage: boolean; studentLetterFile?: boolean;

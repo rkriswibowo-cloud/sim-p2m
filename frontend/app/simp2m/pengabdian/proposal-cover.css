@@ -1,0 +1,97 @@
+@page simp2m-community-cover {
+  size: A4;
+  margin: 0;
+}
+
+.community-proposal-cover-page {
+  container-type: inline-size;
+  max-width: 210mm;
+  margin-inline: auto;
+}
+
+.community-proposal-cover {
+  display: flex;
+  flex-direction: column;
+  min-height: 141.4cqw;
+  background: white;
+  color: black;
+  text-align: center;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+.community-proposal-cover-logos {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3cqw 3cqw 0;
+}
+
+.community-proposal-cover-logos img {
+  width: 48%;
+  height: auto;
+}
+
+.community-proposal-cover-logos img + img {
+  width: 20%;
+}
+
+.community-proposal-cover-title {
+  padding: 11cqw 5cqw 0;
+  font-size: 2.3cqw;
+}
+
+.community-proposal-cover-title > p:first-child {
+  font-size: 2.8cqw;
+}
+
+.community-proposal-cover-title h1 {
+  margin-block: 6.5cqw 7.5cqw;
+  font-size: 2.5cqw;
+  font-weight: inherit;
+}
+
+.community-proposal-cover-institution {
+  margin-top: auto;
+  padding: 7cqw 5cqw 13cqw;
+  font-size: 2.5cqw;
+  line-height: 1.4;
+}
+
+.community-proposal-cover-footer {
+  display: grid;
+  grid-template-columns: 43% 57%;
+  min-height: 14cqw;
+  font-family: "Times New Roman", serif;
+}
+
+.community-proposal-cover-footer > p {
+  display: flex;
+  align-items: center;
+  padding-inline: 3.5cqw;
+  background: #008000;
+  color: white;
+  font-size: 5.2cqw;
+}
+
+.community-proposal-cover-footer address {
+  display: grid;
+  align-content: center;
+  padding: 1cqw;
+  background: #ffff32;
+  font-size: 2cqw;
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1.4;
+}
+
+@media print {
+  .community-proposal-cover-page {
+    page: simp2m-community-cover;
+    break-inside: avoid;
+  }
+
+  .community-proposal-cover {
+    min-height: 296mm;
+  }
+}

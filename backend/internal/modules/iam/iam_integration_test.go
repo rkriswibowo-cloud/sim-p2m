@@ -5,6 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -95,6 +98,76 @@ func TestAccessIsolation(t *testing.T) {
 	role := idOf(send("POST", tenantA+"/roles", map[string]any{"name": "superadmin", "active": true, "permissions": []string{read, auditRead}}, admin))
 	expect(send("PUT", fmt.Sprintf("%s/users/%d", tenantA, memberID), map[string]any{"active": true, "roles": []int64{role}}, admin), 200)
 	member := signIn(email, "iam-test-password-2026")
+	t.Run("site branding requires the system role", func(t *testing.T) {
+		checkStatus := func(rr *httptest.ResponseRecorder, status int) {
+			t.Helper()
+			if rr.Code != status {
+				t.Fatalf("status %d, expected %d: %s", rr.Code, status, rr.Body)
+			}
+		}
+		update := func(cookies []*http.Cookie, upload, reset bool) *httptest.ResponseRecorder {
+			t.Helper()
+			var body bytes.Buffer
+			form := multipart.NewWriter(&body)
+			fields := map[string]string{"systemName": "Sistem Penelitian", "websiteName": "Portal Penelitian"}
+			if reset {
+				fields["resetLogo"], fields["resetFavicon"] = "on", "on"
+			}
+			for field, value := range fields {
+				if err := form.WriteField(field, value); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if upload {
+				for _, field := range []string{"logo", "favicon"} {
+					part, err := form.CreateFormFile(field, field+".png")
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := png.Encode(part, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if err := form.Close(); err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest("PUT", prefix+"/branding", &body)
+			req.Header.Set("Content-Type", form.FormDataContentType())
+			req.Header.Set("Origin", origin)
+			for _, cookie := range cookies {
+				req.AddCookie(cookie)
+			}
+			rr := httptest.NewRecorder()
+			router.ServeHTTP(rr, req)
+			return rr
+		}
+		checkStatus(update(nil, true, false), 401)
+		checkStatus(update(member, true, false), 403)
+		checkStatus(update(admin, true, false), 200)
+		checkStatus(update(admin, false, false), 200)
+		saved := send("GET", "/api/v1/branding", nil, nil)
+		checkStatus(saved, 200)
+		var branding map[string]any
+		if json.Unmarshal(saved.Body.Bytes(), &branding) != nil || branding["systemName"] != "Sistem Penelitian" ||
+			branding["websiteName"] != "Portal Penelitian" {
+			t.Fatalf("unexpected public branding: %s", saved.Body.String())
+		}
+		for _, field := range []string{"logoUrl", "faviconUrl"} {
+			path, ok := branding[field].(string)
+			if !ok || !strings.HasPrefix(path, "/api/v1/branding/") {
+				t.Fatalf("unexpected %s: %v", field, branding[field])
+			}
+			asset := send("GET", path, nil, nil)
+			checkStatus(asset, 200)
+			if asset.Header().Get("Content-Type") != "image/png" {
+				t.Fatalf("unexpected content type: %s", asset.Header().Get("Content-Type"))
+			}
+		}
+		checkStatus(update(admin, false, true), 200)
+		checkStatus(send("GET", "/api/v1/branding/logo", nil, nil), 404)
+		checkStatus(send("GET", "/api/v1/branding/favicon", nil, nil), 404)
+	})
 	expect(send("GET", tenantA+"/workspace", nil, member), 200)
 	expect(send("GET", tenantB+"/workspace", nil, member), 403)
 	expect(send("GET", "/api/v1/trial/trial-admin/iam/institutions", nil, member), 403)

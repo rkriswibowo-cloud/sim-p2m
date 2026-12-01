@@ -1,12 +1,9 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { Printer, X } from "lucide-react";
 import { Fragment } from "react";
-import { createPortal } from "react-dom";
 import type { Choice, ProposalData } from "./proposal-fields";
 import { sanitizeClientHtml } from "./rich-editor";
-import "./proposal-print.css";
+import { PrintPreviewDialog } from "./print-preview-dialog";
 
 type ConsentItem = {
   lecturerId: number;
@@ -31,10 +28,10 @@ type PrintableProposal = {
   proposalYear?: number;
   teamDetails?: { id: number; name: string; code: string; nuptk: string; studyProgram: string; phone: string; email: string }[];
   officials?: {
-    kaprodi?: { name: string; nuptk: string };
-    dekan?: { name: string; nuptk: string };
-    ketuaLppm?: { name: string; nuptk: string };
-    rektor?: { name: string; nuptk: string };
+    kaprodi?: { name: string; nuptk: string; signatureTitle?: string };
+    dekan?: { name: string; nuptk: string; signatureTitle?: string };
+    ketuaLppm?: { name: string; nuptk: string; signatureTitle?: string };
+    rektor?: { name: string; nuptk: string; signatureTitle?: string };
   };
   budget: string;
   fieldId: number | null;
@@ -114,36 +111,9 @@ export function PrintPreviewModal({
     return <div className="space-y-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: clean }} />;
   }
 
-  async function printNow() {
-    await Promise.allSettled(Array.from(document.querySelectorAll<HTMLImageElement>(".proposal-print-document img"), image => image.decode()));
-    window.print();
-  }
-
-  return createPortal(
-    <div className="proposal-print-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Pratinjau Cetak">
-      <div className="proposal-print-frame flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-slate-300 bg-white text-black shadow-2xl">
-        <div className="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-3 print:hidden">
-          <div>
-            <h3 className="text-sm font-semibold">
-              {mode === "proposal" ? "Pratinjau Cetak / PDF Proposal Penelitian" : "Pratinjau Cetak / PDF Surat Keterlibatan Mahasiswa"}
-            </h3>
-            <p className="text-xs text-muted-foreground">Format Tahoma 11pt, spasi 1,15 · Gunakan Simpan sebagai PDF pada dialog cetak browser.</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button size="sm" type="button" onClick={printNow}>
-              <Printer size={15} className="mr-1.5" aria-hidden="true" />
-              Cetak / Simpan PDF
-            </Button>
-            <Button size="sm" type="button" variant="outline" onClick={onClose} aria-label="Tutup pratinjau">
-              <X size={15} aria-hidden="true" />
-            </Button>
-          </div>
-        </div>
-
-        <div
-          className="proposal-print-document overflow-y-auto p-4 sm:p-8"
-          style={{ fontFamily: "Tahoma, Verdana, sans-serif", fontSize: "11pt", lineHeight: 1.15 }}
-        >
+  const title = mode === "proposal" ? "Pratinjau Cetak / PDF Proposal Penelitian" : "Pratinjau Cetak / PDF Surat Keterlibatan Mahasiswa";
+  return (
+    <PrintPreviewDialog title={title} onClose={onClose}>
           {mode === "student-letter" ? (
             <div className="space-y-4">
               <header className="student-letter-letterhead">
@@ -198,7 +168,7 @@ export function PrintPreviewModal({
                 <div className="grid grid-cols-[3fr_2fr] gap-x-4">
                   <div className="pt-[1lh]">
                     <p>Mengetahui</p>
-                    <p>Plt. Kepala LPPM UAM,</p>
+                    <p>{proposal.officials?.ketuaLppm?.signatureTitle ? proposal.officials.ketuaLppm.signatureTitle + "," : "Plt. Kepala LPPM UAM,"}</p>
                   </div>
                   <div>
                     <p>Sidoarjo, ............ {proposal.proposalYear || new Date().getFullYear()}</p>
@@ -334,7 +304,7 @@ export function PrintPreviewModal({
                     <div className="flex min-h-[9.5rem] flex-col justify-between">
                       <div>
                         <p>Menyetujui,</p>
-                        <p>Ketua Program Studi</p>
+                        <p>{proposal.officials?.kaprodi?.signatureTitle || "Ketua Program Studi"}</p>
                       </div>
                       <div>
                         <p className="font-semibold">{proposal.officials?.kaprodi?.name || ""}</p>
@@ -355,9 +325,9 @@ export function PrintPreviewModal({
                       <div>
                         <p>Mengetahui,</p>
                         <p>
-                          {proposal.ownerFaculty
+                          {proposal.officials?.dekan?.signatureTitle || (proposal.ownerFaculty
                             ? (proposal.ownerFaculty.toLowerCase().startsWith("fakultas") ? `Dekan ${proposal.ownerFaculty}` : `Dekan Fakultas ${proposal.ownerFaculty}`)
-                            : "Dekan Fakultas ......"}
+                            : "Dekan Fakultas ......")}
                         </p>
                       </div>
                       <div>
@@ -368,7 +338,7 @@ export function PrintPreviewModal({
                     <div className="flex min-h-[9.5rem] flex-col justify-between">
                       <div>
                         <p>Disahkan,</p>
-                        <p>Ketua LPPM</p>
+                        <p>{proposal.officials?.ketuaLppm?.signatureTitle || "Ketua LPPM"}</p>
                       </div>
                       <div>
                         <p className="font-semibold">{proposal.officials?.ketuaLppm?.name || ""}</p>
@@ -379,7 +349,7 @@ export function PrintPreviewModal({
                   {proposal.officials?.rektor && (
                     <div className="mt-6 text-center">
                       <p>Mengetahui,</p>
-                      <p>Rektor {institutionName}</p>
+                      <p>{proposal.officials.rektor.signatureTitle || `Rektor ${institutionName}`}</p>
                       <div className="h-16" />
                       <p className="mx-auto max-w-xs font-semibold">{proposal.officials.rektor.name}</p>
                       <p className="mx-auto max-w-xs border-t border-dotted border-black pt-1">NUPTK. {proposal.officials.rektor.nuptk}</p>
@@ -784,9 +754,7 @@ export function PrintPreviewModal({
               </div>
             </div>
           )}
-        </div>
-      </div>
-    </div>, document.body
+    </PrintPreviewDialog>
   );
 }
 

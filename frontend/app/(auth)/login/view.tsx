@@ -3,12 +3,14 @@
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, fieldClass } from "@/components/ui/input";
+import type { SiteBranding } from "@/lib/site-branding";
+import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { Eye, EyeOff, GraduationCap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
-export function LoginForm({ renew }: { renew: boolean }) {
+export function LoginForm({ renew, branding }: { renew: boolean; branding: SiteBranding }) {
   const [pending, setPending] = useState(renew);
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -73,13 +75,16 @@ export function LoginForm({ renew }: { renew: boolean }) {
     <Card lang="id" className="w-full max-w-[440px] overflow-hidden border-border/80 p-0 shadow-lg">
       <div className="relative bg-[#dce6f7] px-6 pt-6 pb-10 dark:bg-slate-800/90">
         <h1 className="text-lg font-semibold tracking-tight text-[#1e3a6e] dark:text-sky-200">
-          Selamat Datang di Aplikasi SIM-P2M
+          Selamat Datang di Aplikasi {branding.systemName}
         </h1>
         <p className="mt-1 text-sm leading-snug text-[#2c4a7c] dark:text-slate-300">
           Basis informasi penelitian dan pengabdian kepada masyarakat · Universitas Anwar Medika
         </p>
-        <div className="absolute -bottom-8 left-6 grid size-16 place-items-center rounded-full border-4 border-card bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md">
-          <GraduationCap aria-hidden="true" className="size-8" />
+        <div className={cn(
+          "absolute -bottom-8 left-6 grid size-16 place-items-center rounded-full border-4 border-card shadow-md",
+          branding.logoUrl ? "bg-white" : "bg-gradient-to-br from-amber-400 to-orange-500 text-white",
+        )}>
+          {branding.logoUrl ? <Image src={branding.logoUrl} alt="" width={48} height={48} unoptimized className="size-12 object-contain" /> : <GraduationCap aria-hidden="true" className="size-8" />}
         </div>
       </div>
 

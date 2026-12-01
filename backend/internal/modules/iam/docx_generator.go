@@ -589,7 +589,7 @@ func (s service) exportProposalDocx(c *gin.Context, a actor) {
 		lppmNuptk = "NUPTK. " + meta.Officials.KetuaLPPM.NUPTK
 	}
 	body.WriteString(docxParagraph("Sidoarjo, "+formatIndonesianDate(time.Now()), false, 22, "right", 160))
-	body.WriteString(docxTable([]string{"Menyetujui,\nKetua Program Studi", "Ketua Peneliti"}, [][]string{
+	body.WriteString(docxTable([]string{"Menyetujui,\n" + meta.Officials.Kaprodi.titleOr("Ketua Program Studi"), "Ketua Peneliti"}, [][]string{
 		{"\n\n\n" + kaprodiName, "\n\n\n" + p.Owner},
 		{kaprodiNuptk, "NUPTK. " + meta.OwnerNuptk},
 	}, []int{4500, 4500}))
@@ -597,12 +597,12 @@ func (s service) exportProposalDocx(c *gin.Context, a actor) {
 	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(meta.OwnerFaculty)), "fakultas") {
 		dekanTitle = "Dekan " + meta.OwnerFaculty
 	}
-	body.WriteString(docxTable([]string{"Mengetahui,\n" + dekanTitle, "Disahkan,\nKetua LPPM"}, [][]string{
+	body.WriteString(docxTable([]string{"Mengetahui,\n" + meta.Officials.Dekan.titleOr(dekanTitle), "Disahkan,\n" + meta.Officials.KetuaLPPM.titleOr("Ketua LPPM")}, [][]string{
 		{"\n\n\n" + dekanName, "\n\n\n" + lppmName},
 		{dekanNuptk, lppmNuptk},
 	}, []int{4500, 4500}))
 	if meta.Officials.Rektor != nil {
-		body.WriteString(docxParagraph("Mengetahui,\nRektor "+meta.InstitutionName, false, 22, "center", 360))
+		body.WriteString(docxParagraph("Mengetahui,\n"+meta.Officials.Rektor.titleOr("Rektor "+meta.InstitutionName), false, 22, "center", 360))
 		body.WriteString(docxParagraph(meta.Officials.Rektor.Name, true, 22, "center", 40))
 		body.WriteString(docxParagraph("NUPTK. "+meta.Officials.Rektor.NUPTK, false, 22, "center", 160))
 	}

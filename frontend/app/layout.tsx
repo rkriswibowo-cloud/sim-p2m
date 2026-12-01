@@ -1,5 +1,6 @@
 import { Providers } from "@/components/providers";
 import { siteConfig } from "@/config/site";
+import { getSiteBranding } from "@/lib/site-branding";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -14,31 +15,38 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  metadataBase: new URL(siteConfig.url),
-  title: {
-    default: `${siteConfig.name} by DataDropX`,
-    template: `%s | ${siteConfig.name}`,
-  },
-  description: siteConfig.description,
-  applicationName: siteConfig.name,
-  authors: [{ name: siteConfig.author.name, url: siteConfig.author.url }],
-  creator: siteConfig.author.name,
-  publisher: siteConfig.author.name,
-  keywords: ["admin dashboard", "nextjs template", "react admin", "tailwind css", "free template"],
-  openGraph: {
-    type: "website",
-    siteName: siteConfig.name,
-    title: `${siteConfig.name} by DataDropX`,
+export async function generateMetadata(): Promise<Metadata> {
+  const { systemName, websiteName, faviconUrl } = await getSiteBranding();
+  return {
+    metadataBase: new URL(siteConfig.url),
+    title: {
+      default: websiteName,
+      template: `%s | ${websiteName}`,
+    },
     description: siteConfig.description,
-    url: siteConfig.url,
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: `${siteConfig.name} by DataDropX`,
-    description: siteConfig.description,
-  },
-};
+    applicationName: systemName,
+    icons: faviconUrl ? { icon: faviconUrl, apple: faviconUrl } : {
+      icon: ["/favicon.ico", "/icon.png"],
+      apple: "/apple-icon.png",
+    },
+    authors: [{ name: siteConfig.author.name, url: siteConfig.author.url }],
+    creator: siteConfig.author.name,
+    publisher: siteConfig.author.name,
+    keywords: ["admin dashboard", "nextjs template", "react admin", "tailwind css", "free template"],
+    openGraph: {
+      type: "website",
+      siteName: websiteName,
+      title: websiteName,
+      description: siteConfig.description,
+      url: siteConfig.url,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: websiteName,
+      description: siteConfig.description,
+    },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: [

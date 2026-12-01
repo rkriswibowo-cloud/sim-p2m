@@ -1,0 +1,120 @@
+@page simp2m-community-body {
+  size: A4;
+  margin: 16mm 1.5cm 16mm 15mm;
+}
+
+.community-proposal-body {
+  max-width: 180mm;
+  margin: 1.5rem auto 0;
+  color: black;
+}
+
+.community-proposal-body-heading {
+  display: flex;
+  align-items: center;
+  gap: 4%;
+  padding: 0 3% 1.25rem;
+  font: bold clamp(0.65rem, 1.8vw, 1rem) / 1.15 "Times New Roman", serif;
+  text-transform: uppercase;
+  break-after: avoid;
+}
+
+.community-proposal-body-heading img {
+  width: 33%;
+  height: auto;
+}
+
+.community-proposal-sections {
+  font-size: 11pt;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.community-proposal-section + .community-proposal-section,
+.community-proposal-section-title + *,
+.community-proposal-subtitle + *,
+.community-proposal-guidance + *,
+.community-proposal-response + *,
+.community-proposal-annex + .community-proposal-annex {
+  border-top: 1px solid black;
+}
+
+.community-proposal-section-title,
+.community-proposal-subtitle {
+  padding: 0.25rem 0.45rem;
+  font-weight: bold;
+  break-after: avoid;
+}
+
+.community-proposal-section-title {
+  background: #4096cb;
+}
+
+.community-proposal-subtitle {
+  background: #85c9e9;
+}
+
+.community-proposal-guidance,
+.community-proposal-response,
+.community-proposal-annex {
+  padding: 0.4rem 0.45rem;
+}
+
+.community-proposal-guidance {
+  background: #c3ebf6;
+  text-align: justify;
+  orphans: 2;
+  widows: 2;
+}
+
+.community-proposal-guidance ol {
+  padding-inline-start: 1.35em;
+  list-style-type: decimal;
+}
+
+.community-proposal-guidance ol[type="a"] {
+  list-style-type: lower-alpha;
+}
+
+.community-proposal-response,
+.community-proposal-annex {
+  background: white;
+}
+
+.community-proposal-response > * + *,
+.community-proposal-annex > table {
+  margin-top: 0.4rem;
+}
+
+.community-proposal-writing-lines {
+  break-inside: avoid;
+}
+
+.community-proposal-writing-lines > div {
+  height: 1.15em;
+  border-bottom: 1px dotted #555;
+}
+
+.community-proposal-body td:empty {
+  height: 1.2rem;
+}
+
+.community-proposal-annex h3 {
+  font-weight: 600;
+}
+
+@media print {
+  .community-proposal-body {
+    page: simp2m-community-body;
+    max-width: none;
+    padding-inline-end: 1px;
+  }
+
+  .proposal-print-document .community-proposal-body .community-proposal-sections {
+    border-inline-width: 2px !important;
+  }
+
+  .community-proposal-body-heading {
+    font-size: 12pt;
+  }
+}

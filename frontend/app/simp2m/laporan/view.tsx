@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { confirmRemoval, workspaceToastOptions } from "../confirm-removal";
+import { PrintPreviewDialog } from "../penelitian/print-preview-dialog";
+import { CommunitySatisfactionForm } from "./satisfaction-form";
 import { FinalAttachments } from "./final-attachments";
 import { FinalReportPrintModal, type PrintableFinalReport } from "./final-print-modal";
 import { ProgressReportPrintModal, type PrintableProgressReport } from "./progress-print-modal";
@@ -36,9 +38,9 @@ type Row = {
   owner: string; ownerNuptk?: string; ownerStudyProgram?: string; ownerFaculty?: string;
   ownerPhone?: string; ownerEmail?: string;
   officials?: {
-    kaprodi?: { name: string; nuptk: string };
-    dekan?: { name: string; nuptk: string };
-    ketuaLppm?: { name: string; nuptk: string };
+    kaprodi?: { name: string; nuptk: string; signatureTitle?: string };
+    dekan?: { name: string; nuptk: string; signatureTitle?: string };
+    ketuaLppm?: { name: string; nuptk: string; signatureTitle?: string };
   };
   scheme: string; year: number; proposalYear?: number;
   budget?: string;
@@ -205,6 +207,7 @@ export function ReportsPanel({ institutions, onlyKind }: { institutions: { id: n
   const [editor, setEditor] = useState<Editor>();
   const [printing, setPrinting] = useState<PrintableProgressReport | null>(null);
   const [printingFinal, setPrintingFinal] = useState<PrintableFinalReport | null>(null);
+  const [printingSatisfaction, setPrintingSatisfaction] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -415,6 +418,21 @@ export function ReportsPanel({ institutions, onlyKind }: { institutions: { id: n
         </ul>}
       </CardContent>
     </Card>}
+    {!!tenant && onlyKind !== "progress" && editor?.kind !== "progress" && (
+      <Card>
+        <CardHeader><CardTitle>Instrumen Kepuasan Mitra Pengabdian</CardTitle></CardHeader>
+        <CardContent>
+          <Button data-action-tone="info" type="button" variant="outline" onClick={() => setPrintingSatisfaction(true)}>
+            <Printer size={15} aria-hidden="true" /> Pratinjau / PDF Instrumen Kepuasan
+          </Button>
+        </CardContent>
+      </Card>
+    )}
+    {printingSatisfaction && (
+      <PrintPreviewDialog title="Instrumen Kepuasan Mitra Pengabdian" onClose={() => setPrintingSatisfaction(false)}>
+        <CommunitySatisfactionForm institutionName={institutionName} />
+      </PrintPreviewDialog>
+    )}
     {printing && (
       <ProgressReportPrintModal
         report={printing}

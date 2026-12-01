@@ -35,6 +35,9 @@ type actor struct {
 func Register(router *gin.Engine, live, trial *sql.DB, origin string) {
 	liveService := service{db: live, auth: auth.Store{DB: live}, origin: origin}
 	liveService.routes(router.Group("/api/v1/iam"))
+	router.GET("/api/v1/branding", liveService.getBranding)
+	router.GET("/api/v1/branding/:asset", liveService.brandingImage)
+	router.PUT("/api/v1/iam/branding", liveService.mutationWithLimit("system", liveService.updateBranding, logoLimit+faviconLimit+(64<<10)))
 	if trial != nil {
 		trialService := service{db: trial, auth: auth.Store{DB: live}, origin: origin, trial: true}
 		trialService.routes(router.Group("/api/v1/trial/:role/iam"))
@@ -128,6 +131,14 @@ func (s service) routes(r *gin.RouterGroup) {
 	r.POST("/institutions/:institution/community", s.mutationWithLimit(communityDraft, s.saveCommunity, 512<<10))
 	r.PUT("/institutions/:institution/community/:target", s.mutationWithLimit(communityDraft, s.saveCommunity, 512<<10))
 	r.DELETE("/institutions/:institution/community/:target", s.mutation(communityDraft, s.archiveCommunity))
+	r.POST("/institutions/:institution/community/:target/submit", s.mutation(communityDraft, s.submitCommunity))
+	r.GET("/institutions/:institution/community/:target/journal", s.scoped(communityDraft, s.listCommunityJournal))
+	r.GET("/institutions/:institution/community/:target/journal/:entry/evidence/:position", s.scoped(communityDraft, s.downloadCommunityJournalEvidence))
+	r.POST("/institutions/:institution/community/:target/journal", s.mutationWithLimit(communityDraft, s.changeCommunityJournal, 9<<20))
+	r.PUT("/institutions/:institution/community/:target/journal/:entry", s.mutationWithLimit(communityDraft, s.changeCommunityJournal, 9<<20))
+	r.DELETE("/institutions/:institution/community/:target/journal/:entry", s.mutation(communityDraft, s.changeCommunityJournal))
+	r.GET("/institutions/:institution/community/:target/final", s.scoped(communityDraft, s.getCommunityFinal))
+	r.PUT("/institutions/:institution/community/:target/final", s.mutationWithLimit(communityDraft, s.saveCommunityFinal, 512<<10))
 	r.GET("/institutions/:institution/grants", s.scoped(grantRead, s.grantOverview))
 	r.GET("/institutions/:institution/grants/timeline", s.scoped("", s.grantTimeline))
 	r.GET("/institutions/:institution/grants/options", s.scoped(grantManage, s.grantOptions))

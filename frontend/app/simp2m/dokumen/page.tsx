@@ -2,7 +2,7 @@ import { Download, FileText } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getWorkspaceSession } from "../session";
 
-export const metadata = { title: "Dokumen SIM-P2M" };
+export const metadata = { title: "Dokumen" };
 
 export default async function DocumentsPage() {
   const { user, institutions, request } = await getWorkspaceSession();

@@ -1,5 +1,6 @@
 "use client";
 
+import { encodeEvidence } from "../laporan/journal-evidence";
 import { ArrowLeft, Download, Eye, Pencil, Plus, Save, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -22,16 +23,6 @@ const dateFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZon
 const money = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
 const monthFormat = new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric", timeZone: "UTC" });
 const empty: Entry = { id: 0, date: "", activity: "", result: "", obstacle: "", revision: 0, progress: null, fileNumber: "", category: "", amount: "", evidenceCount: 0 };
-
-async function encodeEvidence(file: File) {
-  const content = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",", 2)[1]);
-    reader.onerror = () => reject(new Error("Berkas bukti tidak dapat dibaca."));
-    reader.readAsDataURL(file);
-  });
-  return { name: file.name, content };
-}
 
 export function ResearchJournal({ institutions }: { institutions: Institution[] }) {
   const [tenant, setTenant] = useState(institutions[0]?.id ?? 0);

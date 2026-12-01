@@ -40,13 +40,31 @@ type communityData struct {
 	LocationMap  string              `json:"locationMap"`
 }
 
+type communityChairDetails struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Nuptk   string `json:"nuptk"`
+	Program string `json:"program"`
+	Faculty string `json:"faculty"`
+	Phone   string `json:"phone"`
+	Email   string `json:"email"`
+
+	studyProgramID int64
+	facultyID      int64
+}
+
 func communityChair(ctx context.Context, db interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, a actor) (grantChoice, error) {
-	chair := grantChoice{Name: a.Name}
-	err := db.QueryRowContext(ctx, `SELECT id,CONCAT(name,' · ',code) FROM lecturers
- WHERE institution_id=? AND is_active AND (user_id=? OR (user_id IS NULL AND email=?))
- ORDER BY (user_id IS NOT NULL) DESC,id LIMIT 1`, a.tenant, a.ID, a.Email).Scan(&chair.ID, &chair.Name)
+}, a actor) (communityChairDetails, error) {
+	chair := communityChairDetails{Name: a.Name, Email: a.Email}
+	err := db.QueryRowContext(ctx, `SELECT l.id,l.name,COALESCE(l.nuptk,''),COALESCE(sp.name,''),COALESCE(f.name,''),
+ COALESCE(l.phone,''),COALESCE(NULLIF(l.email,''),?),COALESCE(sp.id,0),COALESCE(f.id,0)
+ FROM lecturers l
+ LEFT JOIN study_programs sp ON sp.institution_id=l.institution_id AND sp.id=l.parent_id
+ LEFT JOIN faculties f ON f.institution_id=sp.institution_id AND f.id=sp.parent_id
+ WHERE l.institution_id=? AND l.is_active AND (l.user_id=? OR (l.user_id IS NULL AND l.email=?))
+ ORDER BY (l.user_id IS NOT NULL) DESC,l.id LIMIT 1`, a.Email, a.tenant, a.ID, a.Email).
+		Scan(&chair.ID, &chair.Name, &chair.Nuptk, &chair.Program, &chair.Faculty, &chair.Phone, &chair.Email, &chair.studyProgramID, &chair.facultyID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return chair, nil
 	}
@@ -60,11 +78,12 @@ func (s service) communityTeamOptions(c *gin.Context, a actor) {
 		c.Status(503)
 		return
 	}
-	lecturers, err := s.grantChoices(ctx, a.tenant, "SELECT id,CONCAT(name,' · ',code) FROM lecturers WHERE institution_id=? AND is_active ORDER BY name")
+	lecturers, err := communityLecturerOptions(ctx, s.db, a.tenant)
 	if err != nil {
 		c.Status(503)
 		return
 	}
+	officials := loadProposalOfficials(ctx, s.db, a.tenant, chair.studyProgramID, chair.facultyID)
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id,s.name,p.name FROM students s
  JOIN study_programs p ON p.institution_id=s.institution_id AND p.id=s.parent_id
  WHERE s.institution_id=? AND s.is_active ORDER BY s.name,s.id`, a.tenant)
@@ -91,7 +110,26 @@ func (s service) communityTeamOptions(c *gin.Context, a actor) {
 		c.Status(503)
 		return
 	}
-	c.JSON(200, gin.H{"chair": chair, "lecturers": lecturers, "students": students})
+	c.JSON(200, gin.H{"chair": chair, "lecturers": lecturers, "students": students, "officials": officials})
+}
+
+func communityLecturerOptions(ctx context.Context, db *sql.DB, tenant int64) ([]lecturerDetail, error) {
+	rows, err := db.QueryContext(ctx, `SELECT l.id,l.name,l.code,COALESCE(l.nuptk,''),COALESCE(sp.name,''),COALESCE(l.phone,''),COALESCE(l.email,'')
+ FROM lecturers l LEFT JOIN study_programs sp ON sp.institution_id=l.institution_id AND sp.id=l.parent_id
+ WHERE l.institution_id=? AND l.is_active ORDER BY l.name,l.id`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	lecturers := []lecturerDetail{}
+	for rows.Next() {
+		var detail lecturerDetail
+		if err := rows.Scan(&detail.ID, &detail.Name, &detail.Code, &detail.NUPTK, &detail.StudyProgram, &detail.Phone, &detail.Email); err != nil {
+			return nil, err
+		}
+		lecturers = append(lecturers, detail)
+	}
+	return lecturers, rows.Err()
 }
 
 type communityCost struct {
@@ -173,7 +211,8 @@ func (s service) communityGrantOptions(c *gin.Context, a actor) {
 
 func (s service) listCommunity(c *gin.Context, a actor) {
 	rows, err := s.db.QueryContext(c.Request.Context(), `SELECT d.id,d.title,d.payload,d.revision,d.updated_at,d.grant_version_id,
- COALESCE(v.scheme_name,''),COALESCE(p.name,''),COALESCE(CAST(v.budget_idr AS CHAR),'')
+ COALESCE(v.scheme_name,''),COALESCE(p.name,''),COALESCE(CAST(v.budget_idr AS CHAR),''),COALESCE(p.proposal_year,0),d.submitted_at,
+ COALESCE(p.allow_daily_journal,FALSE),COALESCE(p.allow_final_report,FALSE)
  FROM community_proposals d LEFT JOIN grant_scheme_versions v ON v.institution_id=d.institution_id AND v.id=d.grant_version_id
  LEFT JOIN grant_periods p ON p.institution_id=v.institution_id AND p.id=v.period_id
  WHERE d.institution_id=? AND d.owner_user_id=? AND d.is_active ORDER BY d.updated_at DESC,d.id DESC`, a.tenant, a.ID)
@@ -192,12 +231,16 @@ func (s service) listCommunity(c *gin.Context, a actor) {
 		Scheme         string        `json:"scheme"`
 		Period         string        `json:"period"`
 		GrantBudget    string        `json:"grantBudget"`
+		ProposalYear   int           `json:"proposalYear"`
+		SubmittedAt    *time.Time    `json:"submittedAt"`
+		AllowJournal   bool          `json:"allowJournal"`
+		AllowFinal     bool          `json:"allowFinal"`
 	}
 	items := []draft{}
 	for rows.Next() {
 		var item draft
 		var raw []byte
-		if rows.Scan(&item.ID, &item.Title, &raw, &item.Revision, &item.UpdatedAt, &item.GrantVersionID, &item.Scheme, &item.Period, &item.GrantBudget) != nil || json.Unmarshal(raw, &item.Data) != nil {
+		if rows.Scan(&item.ID, &item.Title, &raw, &item.Revision, &item.UpdatedAt, &item.GrantVersionID, &item.Scheme, &item.Period, &item.GrantBudget, &item.ProposalYear, &item.SubmittedAt, &item.AllowJournal, &item.AllowFinal) != nil || json.Unmarshal(raw, &item.Data) != nil {
 			c.Status(503)
 			return
 		}
@@ -365,11 +408,12 @@ func (s service) saveCommunity(c *gin.Context, a actor) {
 
 func lockCommunity(ctx context.Context, tx *sql.Tx, a actor, id int64, revision int) error {
 	var current int
-	if err := tx.QueryRowContext(ctx, `SELECT revision FROM community_proposals
- WHERE institution_id=? AND owner_user_id=? AND id=? AND is_active FOR UPDATE`, a.tenant, a.ID, id).Scan(&current); err != nil {
+	var submitted bool
+	if err := tx.QueryRowContext(ctx, `SELECT revision,submitted_at IS NOT NULL FROM community_proposals
+ WHERE institution_id=? AND owner_user_id=? AND id=? AND is_active FOR UPDATE`, a.tenant, a.ID, id).Scan(&current, &submitted); err != nil {
 		return err
 	}
-	if current != revision {
+	if current != revision || submitted {
 		return staleProposal
 	}
 	return nil

@@ -1,4 +1,5 @@
 import { BrandCredit } from "@/components/layout/footer";
+import { getSiteBranding } from "@/lib/site-branding";
 import { cookies } from "next/headers";
 import { getWorkspaceSession } from "./session";
 import { WorkspaceShell } from "./workspace-shell";
@@ -7,7 +8,7 @@ import { WorkspacePreferences } from "./workspace-preferences";
 import "./workspace.css";
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
-  const { user, institutions } = await getWorkspaceSession();
+  const [{ user, institutions }, branding] = await Promise.all([getWorkspaceSession(), getSiteBranding()]);
   const preferences = await cookies();
   const theme = preferences.get("simp2m_theme")?.value;
   const iconColor = preferences.get("simp2m_icon_color")?.value;
@@ -22,6 +23,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
       initialPalette={validPalette}
     >
       <WorkspaceShell
+        branding={branding}
         name={user?.name}
         institution={user?.institution}
         system={user?.role === "superadmin"}

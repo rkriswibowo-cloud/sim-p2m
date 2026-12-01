@@ -1,7 +1,7 @@
 import { getWorkspaceSession } from "../session";
 import { ReportsPanel } from "./view";
 
-export const metadata = { title: "Laporan SIM-P2M" };
+export const metadata = { title: "Laporan" };
 
 export default async function ReportsPage() {
   const { user, institutions } = await getWorkspaceSession();

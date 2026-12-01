@@ -72,8 +72,16 @@ type lecturerDetail struct {
 }
 
 type officialInfo struct {
-	Name  string `json:"name"`
-	NUPTK string `json:"nuptk"`
+	Name           string `json:"name"`
+	NUPTK          string `json:"nuptk"`
+	SignatureTitle string `json:"signatureTitle,omitempty"`
+}
+
+func (official *officialInfo) titleOr(fallback string) string {
+	if official != nil && official.SignatureTitle != "" {
+		return official.SignatureTitle
+	}
+	return fallback
 }
 
 type proposalOfficials struct {
@@ -89,16 +97,16 @@ func loadProposalOfficials(ctx context.Context, db *sql.DB, tenant, studyProgram
 		var info officialInfo
 		var err error
 		if parentID > 0 {
-			err = db.QueryRowContext(ctx, `SELECT name, code FROM institution_officials
+			err = db.QueryRowContext(ctx, `SELECT name, code, signature_title FROM institution_officials
  WHERE institution_id=? AND position=? AND is_active AND parent_id=? ORDER BY id DESC LIMIT 1`, tenant, pos, parentID).
-				Scan(&info.Name, &info.NUPTK)
+				Scan(&info.Name, &info.NUPTK, &info.SignatureTitle)
 		} else {
 			err = sql.ErrNoRows
 		}
 		if errors.Is(err, sql.ErrNoRows) {
-			err = db.QueryRowContext(ctx, `SELECT name, code FROM institution_officials
+			err = db.QueryRowContext(ctx, `SELECT name, code, signature_title FROM institution_officials
  WHERE institution_id=? AND position=? AND is_active ORDER BY id DESC LIMIT 1`, tenant, pos).
-				Scan(&info.Name, &info.NUPTK)
+				Scan(&info.Name, &info.NUPTK, &info.SignatureTitle)
 		}
 		if err != nil {
 			return nil
@@ -266,6 +274,10 @@ type selectedGrant struct {
 }
 
 func lockGrant(ctx context.Context, tx *sql.Tx, tenant, period, version int64) (selectedGrant, error) {
+	return lockProgramGrant(ctx, tx, tenant, period, version, "research")
+}
+
+func lockProgramGrant(ctx context.Context, tx *sql.Tx, tenant, period, version int64, program string) (selectedGrant, error) {
 	var g selectedGrant
 	// Acquire the same period lock as publisher and other submissions.
 	err := tx.QueryRowContext(ctx, "SELECT id FROM grant_periods WHERE institution_id=? AND id=? FOR UPDATE", tenant, period).Scan(&g.period)
@@ -276,7 +288,7 @@ func lockGrant(ctx context.Context, tx *sql.Tx, tenant, period, version int64) (
  p.opens_at<=UTC_TIMESTAMP() AND p.closes_at>UTC_TIMESTAMP(),
  v.version_no=(SELECT MAX(x.version_no) FROM grant_scheme_versions x WHERE x.institution_id=v.institution_id AND x.period_id=v.period_id AND x.scheme_id=v.scheme_id)
  FROM grant_scheme_versions v JOIN grant_periods p ON p.id=v.period_id AND p.institution_id=v.institution_id
- WHERE v.institution_id=? AND v.id=? AND p.program='research'`, tenant, version).Scan(&g.scheme, &g.budget, &g.quota, &g.duration, &g.required, &g.requireNuptk, &g.minJafung, &g.manual, &g.open, &g.current)
+ WHERE v.institution_id=? AND v.id=? AND p.id=? AND p.program=?`, tenant, version, period, program).Scan(&g.scheme, &g.budget, &g.quota, &g.duration, &g.required, &g.requireNuptk, &g.minJafung, &g.manual, &g.open, &g.current)
 	return g, err
 }
 

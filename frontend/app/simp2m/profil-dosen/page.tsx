@@ -1,7 +1,7 @@
 import { getWorkspaceSession } from "../session";
 import { LecturerProfileSettings } from "../pengaturan/lecturer-profile";
 
-export const metadata = { title: "Profil Dosen SIM-P2M" };
+export const metadata = { title: "Profil Dosen" };
 
 export default async function LecturerProfilePage() {
   const { user, institutions } = await getWorkspaceSession();

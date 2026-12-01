@@ -43,18 +43,19 @@ var datasets = map[string]dataset{
 }
 
 type masterRecord struct {
-	ID         int64  `json:"id"`
-	Code       string `json:"code"`
-	Name       string `json:"name"`
-	Active     bool   `json:"active"`
-	ParentID   *int64 `json:"parentId"`
-	ParentName string `json:"parentName"`
-	Email      string `json:"email"`
-	Phone      string `json:"phone,omitempty"`
-	NUPTK      string `json:"nuptk,omitempty"`
-	Jafung     string `json:"jafung,omitempty"`
-	Program    string `json:"program,omitempty"`
-	Position   string `json:"position,omitempty"`
+	ID             int64  `json:"id"`
+	Code           string `json:"code"`
+	Name           string `json:"name"`
+	Active         bool   `json:"active"`
+	ParentID       *int64 `json:"parentId"`
+	ParentName     string `json:"parentName"`
+	Email          string `json:"email"`
+	Phone          string `json:"phone,omitempty"`
+	NUPTK          string `json:"nuptk,omitempty"`
+	Jafung         string `json:"jafung,omitempty"`
+	Program        string `json:"program,omitempty"`
+	Position       string `json:"position,omitempty"`
+	SignatureTitle string `json:"signatureTitle,omitempty"`
 }
 
 func (s service) listMaster(c *gin.Context, a actor) {
@@ -81,7 +82,7 @@ func (s service) listMaster(c *gin.Context, a actor) {
 			return
 		}
 	}
-	parentID, parentName, email, phoneCol, programCol, posCol, join := "NULL", "''", "''", "''", "''", "''", ""
+	parentID, parentName, email, phoneCol, programCol, posCol, titleCol, join := "NULL", "''", "''", "''", "''", "''", "''", ""
 	if d.parent != "" {
 		parentID, parentName = "m.parent_id", "COALESCE(p.name,'')"
 		join = " LEFT JOIN " + d.parent + " p ON p.id=m.parent_id AND p.institution_id=m.institution_id"
@@ -89,7 +90,7 @@ func (s service) listMaster(c *gin.Context, a actor) {
 		parentID = "m.parent_id"
 		parentName = "CASE WHEN m.position='kaprodi' THEN COALESCE(sp.name,'') WHEN m.position='dekan' THEN COALESCE(f.name,'') ELSE '' END"
 		join = " LEFT JOIN study_programs sp ON m.position='kaprodi' AND sp.id=m.parent_id AND sp.institution_id=m.institution_id LEFT JOIN faculties f ON m.position='dekan' AND f.id=m.parent_id AND f.institution_id=m.institution_id"
-		posCol = "m.position"
+		posCol, titleCol = "m.position", "m.signature_title"
 	}
 	if d.email {
 		email = "COALESCE(m.email,'')"
@@ -105,7 +106,7 @@ func (s service) listMaster(c *gin.Context, a actor) {
 		nuptkCol, jafungCol = "m.nuptk", "m.jafung"
 	}
 	args := []any{a.tenant, after}
-	query := fmt.Sprintf("SELECT m.id,m.code,m.name,m.is_active,%s,%s,%s,%s,%s,%s,%s,%s FROM %s m%s WHERE m.institution_id=? AND m.id>?", parentID, parentName, email, phoneCol, programCol, posCol, nuptkCol, jafungCol, d.table, join)
+	query := fmt.Sprintf("SELECT m.id,m.code,m.name,m.is_active,%s,%s,%s,%s,%s,%s,%s,%s,%s FROM %s m%s WHERE m.institution_id=? AND m.id>?", parentID, parentName, email, phoneCol, programCol, posCol, nuptkCol, jafungCol, titleCol, d.table, join)
 	if status != "" {
 		query += " AND m.is_active=?"
 		args = append(args, status == "active")
@@ -124,7 +125,7 @@ func (s service) listMaster(c *gin.Context, a actor) {
 	items := []masterRecord{}
 	for rows.Next() {
 		var item masterRecord
-		if err := rows.Scan(&item.ID, &item.Code, &item.Name, &item.Active, &item.ParentID, &item.ParentName, &item.Email, &item.Phone, &item.Program, &item.Position, &item.NUPTK, &item.Jafung); err != nil {
+		if err := rows.Scan(&item.ID, &item.Code, &item.Name, &item.Active, &item.ParentID, &item.ParentName, &item.Email, &item.Phone, &item.Program, &item.Position, &item.NUPTK, &item.Jafung, &item.SignatureTitle); err != nil {
 			c.Status(503)
 			return
 		}
@@ -152,7 +153,7 @@ func (s service) saveMaster(c *gin.Context, a actor) {
 		Code, Name, Email, Phone, Program, Position string
 		Active                                      *bool
 		ParentID                                    *int64
-		NUPTK, Jafung                               *string
+		NUPTK, Jafung, SignatureTitle               *string
 	}
 	if c.ShouldBindJSON(&input) != nil || input.Active == nil {
 		c.Status(400)
@@ -172,6 +173,14 @@ func (s service) saveMaster(c *gin.Context, a actor) {
 		}
 	}
 	if d.position {
+		if input.SignatureTitle != nil {
+			title := strings.TrimSpace(*input.SignatureTitle)
+			if len([]rune(title)) > 120 || strings.ContainsAny(title, "\r\n") {
+				c.JSON(400, gin.H{"message": "Jabatan pada dokumen maksimal 120 karakter dan harus dalam satu baris."})
+				return
+			}
+			input.SignatureTitle = &title
+		}
 		if input.Position != "kaprodi" && input.Position != "dekan" && input.Position != "ketua_lppm" && input.Position != "rektor" {
 			c.Status(400)
 			return
@@ -256,6 +265,10 @@ func (s service) saveMaster(c *gin.Context, a actor) {
 		if d.position {
 			fields = append(fields, "position")
 			values = append(values, input.Position)
+			if input.SignatureTitle != nil {
+				fields = append(fields, "signature_title")
+				values = append(values, *input.SignatureTitle)
+			}
 		}
 		if d.email {
 			fields = append(fields, "email")

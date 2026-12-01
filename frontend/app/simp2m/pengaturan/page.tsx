@@ -1,3 +1,5 @@
+import { getSiteBranding } from "@/lib/site-branding";
+import { BrandingSettings } from "./branding-settings";
 import Link from "next/link";
 import { ArrowUpRight, Building2, ShieldCheck } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -5,17 +7,19 @@ import { getWorkspaceSession } from "../session";
 import { AppearanceSettings } from "./view";
 import { LecturerProfileSettings } from "./lecturer-profile";
 
-export const metadata = { title: "Pengaturan SIM-P2M" };
+export const metadata = { title: "Pengaturan" };
 
 export default async function SettingsPage() {
   const { user, institutions } = await getWorkspaceSession();
   if (!user) return null;
+  const branding = user.role === "superadmin" ? await getSiteBranding() : null;
   const institutionId = user.institutionId || institutions[0]?.id || 0;
 
   return <section className="space-y-4">
     <h1 className="text-2xl font-semibold tracking-tight">Pengaturan</h1>
     <div className="grid items-start gap-4 xl:grid-cols-2">
       <div className="space-y-4">
+        {branding && <BrandingSettings branding={branding} />}
         <AppearanceSettings />
         {institutionId > 0 && <LecturerProfileSettings institutionId={institutionId} />}
       </div>

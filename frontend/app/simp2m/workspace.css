@@ -115,6 +115,7 @@
   color: var(--brand);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
+.workspace-logo[data-custom] { background: white; }
 .workspace-date {
   display: inline-flex;
   align-items: center;
@@ -555,6 +556,7 @@
 }
 
 .workspace-shell[data-collapsed="true"] .workspace-sidebar .workspace-nav-link { justify-content: center; padding-inline: .25rem; }
+.workspace-shell[data-collapsed="true"] .workspace-sidebar .workspace-nav-group > summary { justify-content: center; padding-inline: .25rem; }
 .workspace-shell[data-collapsed="true"] .workspace-sidebar .workspace-nav-link:hover { transform: none; }
 
 .workspace-toolbar {

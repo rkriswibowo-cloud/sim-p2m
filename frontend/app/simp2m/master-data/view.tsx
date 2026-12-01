@@ -38,7 +38,7 @@ const officialPositionLabels: Record<string, string> = {
 type Kind = keyof typeof datasets;
 type Dataset = { name: string; parent?: string; relation?: string; required?: boolean; contact?: boolean; phone?: boolean; program?: boolean; position?: boolean; codeLabel?: string };
 type Institution = { id: number; name: string; canMasterRead: boolean; canMasterManage: boolean };
-type Row = { id: number; code: string; name: string; active: boolean; parentId: number | null; parentName: string; email: string; phone?: string; nuptk?: string; jafung?: string; program?: string; position?: string };
+type Row = { id: number; code: string; name: string; active: boolean; parentId: number | null; parentName: string; email: string; phone?: string; nuptk?: string; jafung?: string; program?: string; position?: string; signatureTitle?: string };
 type Rows = { items: Row[]; next: number };
 type Mode = "production" | "trial-admin" | "trial-reader";
 
@@ -188,7 +188,7 @@ export function MasterDataPanel({ initialKind }: { initialKind?: string }) {
           ...(dataset.phone ? { phone: fields.get("phone") || "" } : {}),
           ...(kind === "lecturers" ? { nuptk: fields.get("nuptk"), jafung: fields.get("jafung") } : {}),
           ...(dataset.program ? { program: fields.get("program") || "research" } : {}),
-          ...(dataset.position ? { position: fields.get("position") || "kaprodi" } : {}),
+          ...(dataset.position ? { position: fields.get("position") || "kaprodi", signatureTitle: fields.get("signatureTitle") || "" } : {}),
         }),
       });
       form.reset();
@@ -293,10 +293,17 @@ export function MasterDataPanel({ initialKind }: { initialKind?: string }) {
             </div>}
             {dataset.position && <>
               <div>
-                <label htmlFor="master-position" className="block text-sm">Jabatan</label>
+                <label htmlFor="master-position" className="block text-sm">Peran penanda tangan</label>
                 <select id="master-position" name="position" value={officialPos} onChange={e => setOfficialPos(e.target.value)} required className="w-full rounded border border-input bg-card p-2">
                   {Object.entries(officialPositionLabels).map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
                 </select>
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="master-signature-title" className="block text-sm">Jabatan pada dokumen</label>
+                <input id="master-signature-title" name="signatureTitle" maxLength={120}
+                  defaultValue={edit?.signatureTitle ?? ""} placeholder={officialPos === "ketua_lppm" ? "Contoh: Plt. Kepala LPPM" : officialPositionLabels[officialPos]}
+                  className="w-full rounded border border-input bg-card p-2" />
+                <p className="text-xs text-muted-foreground">Kosongkan untuk memakai jabatan bawaan template.</p>
               </div>
               {(officialPos === "kaprodi" || officialPos === "dekan") && <div>
                 <label htmlFor="master-official-unit" className="block text-sm">{officialPos === "kaprodi" ? "Program Studi" : "Fakultas"}</label>
@@ -339,9 +346,9 @@ export function MasterDataPanel({ initialKind }: { initialKind?: string }) {
           {result?.items.length === 0 && <p className="text-sm">Tidak ada data yang cocok.</p>}
           {!!result?.items.length && <div className="overflow-x-auto">
             <table className="workspace-table w-full text-left text-sm">
-              <thead><tr><th>{dataset.codeLabel ?? "Kode"}</th><th>Nama</th>{dataset.parent && <th>{dataset.relation}</th>}{dataset.position && <><th>Jabatan</th><th>Unit (Prodi/Fakultas)</th></>}{dataset.phone && <th>Nomor HP</th>}{dataset.program && <th>Program</th>}<th>Status</th>{selected?.canMasterManage && <th>Aksi</th>}</tr></thead>
+              <thead><tr><th>{dataset.codeLabel ?? "Kode"}</th><th>Nama</th>{dataset.parent && <th>{dataset.relation}</th>}{dataset.position && <><th>Jabatan pada dokumen</th><th>Unit (Prodi/Fakultas)</th></>}{dataset.phone && <th>Nomor HP</th>}{dataset.program && <th>Program</th>}<th>Status</th>{selected?.canMasterManage && <th>Aksi</th>}</tr></thead>
               <tbody>{result.items.map(row => <tr key={row.id}>
-                <td className="break-words">{row.code}</td><td className="break-words">{row.name}</td>{dataset.parent && <td>{row.parentName || "–"}</td>}{dataset.position && <><td>{officialPositionLabels[row.position ?? ""] ?? (row.position || "–")}</td><td>{row.parentName || "Institusi"}</td></>}{dataset.phone && <td className="break-words">{row.phone || "–"}</td>}{dataset.program && <td>{row.program === "community" ? "Pengabdian (PKM)" : "Penelitian"}</td>}<td><span className="workspace-status" data-active={row.active}>{row.active ? "Aktif" : "Nonaktif"}</span></td>
+                <td className="break-words">{row.code}</td><td className="break-words">{row.name}</td>{dataset.parent && <td>{row.parentName || "–"}</td>}{dataset.position && <><td>{row.signatureTitle || (officialPositionLabels[row.position ?? ""] ?? (row.position || "–"))}</td><td>{row.parentName || "Institusi"}</td></>}{dataset.phone && <td className="break-words">{row.phone || "–"}</td>}{dataset.program && <td>{row.program === "community" ? "Pengabdian (PKM)" : "Penelitian"}</td>}<td><span className="workspace-status" data-active={row.active}>{row.active ? "Aktif" : "Nonaktif"}</span></td>
                 {selected?.canMasterManage && <td><div className="flex flex-wrap gap-1.5">
                   <Button data-action-tone="edit" type="button" variant="outline" size="sm" aria-label={`Ubah ${row.name}`} disabled={pending} onClick={() => { setAdding(false); setOfficialPos(row.position || "kaprodi"); setEdit(row); }}><Pencil size={15} aria-hidden="true" /> Ubah</Button>
                   {row.active && <Button data-action-tone="danger" type="button" variant="ghost" size="icon-sm" className="text-destructive" title="Hapus" aria-label={`Hapus ${row.name}`} disabled={pending} onClick={() => void remove(row)}><Trash2 size={15} aria-hidden="true" /></Button>}

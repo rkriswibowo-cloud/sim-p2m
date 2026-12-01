@@ -1,3 +1,4 @@
+import { getSiteBranding } from "@/lib/site-branding";
 import { ArrowRight, BookOpenCheck, Building2, ClipboardList, FlaskConical, FolderKanban, GraduationCap, Layers3, UsersRound } from "lucide-react";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -5,7 +6,7 @@ import { getWorkspaceSession } from "./session";
 import { PeriodTimelineWidget } from "./period-timeline";
 
 export const metadata: Metadata = {
-  title: { absolute: "Dashboard | SIM-P2M" },
+  title: "Dashboard",
   robots: { index: false, follow: false },
 };
 
@@ -18,6 +19,7 @@ const metrics = [
 
 export default async function Dashboard() {
   const { user, institutions, request } = await getWorkspaceSession();
+  const branding = await getSiteBranding();
   if (!user) return null;
   const activeInstitution = institutions.find(item => item.id === user.institutionId && item.canMasterRead)
     ?? institutions.find(item => item.canMasterRead);
@@ -57,7 +59,7 @@ export default async function Dashboard() {
             <div className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
               <GraduationCap size={19} aria-hidden="true" />{user.institution}
             </div>
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-[1.75rem]">Dashboard SIM-P2M</h1>
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-[1.75rem]">Dashboard {branding.systemName}</h1>
           </div>
           {user.canMaster && <Link href="/simp2m/master-data" className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-sm font-medium hover:bg-accent">Buka Master Data <ArrowRight size={15} aria-hidden="true" /></Link>}
         </div>

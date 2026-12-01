@@ -20,9 +20,9 @@ export type PrintableProgressReport = {
   ownerPhone?: string;
   ownerEmail?: string;
   officials?: {
-    kaprodi?: { name: string; nuptk: string };
-    dekan?: { name: string; nuptk: string };
-    ketuaLppm?: { name: string; nuptk: string };
+    kaprodi?: { name: string; nuptk: string; signatureTitle?: string };
+    dekan?: { name: string; nuptk: string; signatureTitle?: string };
+    ketuaLppm?: { name: string; nuptk: string; signatureTitle?: string };
   };
   scheme: string;
   year: number;
@@ -239,7 +239,7 @@ export function ProgressReportPrintModal({
                   <div className="flex min-h-[9.5rem] flex-col justify-between">
                     <div>
                       <p>Menyetujui,</p>
-                      <p>Ketua Program Studi</p>
+                      <p>{report.officials?.kaprodi?.signatureTitle || "Ketua Program Studi"}</p>
                     </div>
                     <div>
                       <p className="font-semibold">{report.officials?.kaprodi?.name || ""}</p>
@@ -262,11 +262,11 @@ export function ProgressReportPrintModal({
                     <div>
                       <p>Mengetahui,</p>
                       <p>
-                        {report.ownerFaculty
+                        {report.officials?.dekan?.signatureTitle || (report.ownerFaculty
                           ? report.ownerFaculty.toLowerCase().startsWith("fakultas")
                             ? `Dekan ${report.ownerFaculty}`
                             : `Dekan Fakultas ${report.ownerFaculty}`
-                          : "Dekan Fakultas ......"}
+                          : "Dekan Fakultas ......")}
                       </p>
                     </div>
                     <div>
@@ -279,7 +279,7 @@ export function ProgressReportPrintModal({
                   <div className="flex min-h-[9.5rem] flex-col justify-between">
                     <div>
                       <p>Disahkan,</p>
-                      <p>Plt. Kepala LPPM</p>
+                      <p>{report.officials?.ketuaLppm?.signatureTitle || "Plt. Kepala LPPM"}</p>
                     </div>
                     <div>
                       <p className="font-semibold">{report.officials?.ketuaLppm?.name || ""}</p>

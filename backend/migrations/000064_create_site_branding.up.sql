@@ -1,0 +1,8 @@
+CREATE TABLE site_branding (
+  id TINYINT PRIMARY KEY CHECK (id = 1),
+  system_name VARCHAR(120) NOT NULL,
+  website_name VARCHAR(120) NOT NULL,
+  logo MEDIUMBLOB NULL,
+  favicon MEDIUMBLOB NULL,
+  revision CHAR(36) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

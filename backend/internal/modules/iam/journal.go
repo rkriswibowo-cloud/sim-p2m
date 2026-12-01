@@ -28,6 +28,19 @@ type journalEntry struct {
 	EvidenceCount int    `json:"evidenceCount"`
 }
 
+type journalEvidenceUpload struct {
+	Name    string `json:"name"`
+	Content []byte `json:"content"`
+	media   string
+}
+
+func (file *journalEvidenceUpload) validate() bool {
+	file.media = http.DetectContentType(file.Content)
+	return file.Name != "" && utf8.RuneCountInString(file.Name) <= 200 &&
+		!strings.ContainsAny(file.Name, "/\\\r\n\x00") && len(file.Content) <= 2<<20 &&
+		(file.media == "application/pdf" || file.media == "image/jpeg" || file.media == "image/png")
+}
+
 func (s service) journalOverview(c *gin.Context, a actor) {
 	ctx := c.Request.Context()
 	categories, err := s.grantChoices(ctx, a.tenant, "SELECT id,name FROM budget_categories WHERE institution_id=? AND is_active ORDER BY name")
@@ -133,11 +146,7 @@ func (s service) changeJournal(c *gin.Context, a actor) {
 	create, remove := c.Request.Method == "POST", c.Request.Method == "DELETE"
 	var input struct {
 		journalEntry
-		Files []struct {
-			Name    string `json:"name"`
-			Content []byte `json:"content"`
-			media   string
-		} `json:"files"`
+		Files []journalEvidenceUpload `json:"files"`
 	}
 	var amount uint64
 	if proposalID < 1 || c.ShouldBindJSON(&input) != nil || (!create && (id < 1 || input.Revision < 1)) {
@@ -162,10 +171,7 @@ func (s service) changeJournal(c *gin.Context, a actor) {
 			return
 		}
 		for i := range input.Files {
-			file := &input.Files[i]
-			file.media = http.DetectContentType(file.Content)
-			if file.Name == "" || utf8.RuneCountInString(file.Name) > 200 || strings.ContainsAny(file.Name, "/\\\r\n\x00") || len(file.Content) > 2<<20 ||
-				(file.media != "application/pdf" && file.media != "image/jpeg" && file.media != "image/png") {
+			if !input.Files[i].validate() {
 				c.JSON(400, gin.H{"message": "Bukti harus berupa PDF, JPG, atau PNG, maksimal 2 MB per berkas."})
 				return
 			}

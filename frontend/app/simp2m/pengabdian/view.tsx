@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { Eye, Pencil, Plus, Save, Send, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { toast } from "sonner";
@@ -9,62 +9,33 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { confirmRemoval, workspaceToastOptions } from "../confirm-removal";
 import { ProposalFields } from "../penelitian/proposal-fields";
-import type { Choice, ProposalData } from "../penelitian/proposal-fields";
+import { CommunityPrintPreview } from "./print-preview";
+import { budgetFormat, budgetGroups, costTotal, requestCommunity, totalCosts } from "./proposal-data";
+import type { Draft, DraftData, TeamOptions } from "./proposal-data";
 
-type Schedule = { activity: string; from: number; to: number };
-type Cost = { category: string; item: string; reason: string; quantity: number; price: string };
-type Target = { solution: string; output: string; indicator: string };
-type DraftData = { partner: string; location: string; need: string; plan: string; outcome: string; budget: string; audience?: string; indicator?: string; startsOn?: string; endsOn?: string;
-  introduction?: string; solution?: string; technology?: string; references?: string; schedule?: Schedule[] | null;
-  costs?: Cost[] | null; targets?: Target[] | null; team?: string; locationMap?: string;
-  members?: ProposalData["team"] | null; students?: ProposalData["students"] | null };
-type Draft = { id: number; title: string; revision: number; data: DraftData; updatedAt: string;
-  grantVersionId?: number | null; scheme?: string; period?: string; grantBudget?: string };
 type GrantOption = { id: number; scheme: string; period: string; year: number; budget: string };
 type Institution = { id: number; name: string };
-type TeamOptions = { chair: Choice; lecturers: Choice[]; students: Choice[] };
 
 const blank: Draft = { id: 0, title: "", revision: 0, updatedAt: "", data: { partner: "", location: "", need: "", plan: "", outcome: "", budget: "" } };
 const dates = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" });
-const budgetFormat = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
-const budgetGroups = [
-  { key: "materials", label: "Bahan Habis Pakai", share: 40 },
-  { key: "copies", label: "Penggandaan", share: 10 },
-  { key: "support", label: "Penunjang", share: 30 },
-  { key: "other", label: "Lain-Lain", share: 20 },
-];
-function costTotal(row: Cost) {
-  return BigInt(/^[0-9]+$/.test(row.price) ? row.price : "0") * BigInt(Number.isSafeInteger(row.quantity) && row.quantity > 0 ? row.quantity : 0);
-}
-function totalCosts(rows: Cost[]) {
-  return rows.reduce((total, row) => total + costTotal(row), BigInt(0));
-}
-
-async function request<T>(path: string, signal?: AbortSignal, method = "GET", body?: unknown): Promise<T> {
-  const response = await fetch(path, { signal, method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
-  if (response.status === 401) window.location.replace("/login?renew=1");
-  if (!response.ok) {
-    const result = await response.json().catch(() => null) as { message?: string } | null;
-    throw new Error(result?.message ?? (response.status === 403 ? "Akun belum punya izin untuk tindakan ini." : "Layanan draf belum dapat memproses permintaan."));
-  }
-  return response.json() as Promise<T>;
-}
 
 export function CommunityPanel({ institutions }: { institutions: Institution[] }) {
   const [tenant, setTenant] = useState(institutions[0]?.id ?? 0);
+  const institution = institutions.find(item => item.id === tenant);
   return <section className="space-y-4">
     {institutions.length > 1 && <label className="flex flex-wrap items-center gap-2 text-sm">
       Institusi <select value={tenant} onChange={event => setTenant(Number(event.target.value))}>
         {institutions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select>
     </label>}
-    {tenant ? <Drafts key={tenant} endpoint={`/api/v1/iam/institutions/${tenant}/community`} /> : <p>Belum ada institusi aktif dengan izin PkM.</p>}
+    {institution ? <Drafts key={tenant} institutionName={institution.name} endpoint={`/api/v1/iam/institutions/${tenant}/community`} /> : <p>Belum ada institusi aktif dengan izin PkM.</p>}
   </section>;
 }
 
-function Drafts({ endpoint }: { endpoint: string }) {
+function Drafts({ endpoint, institutionName }: { endpoint: string; institutionName: string }) {
   const [items, setItems] = useState<Draft[]>();
   const [draft, setDraft] = useState<Draft>();
+  const [preview, setPreview] = useState<Draft>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [teamOptions, setTeamOptions] = useState<TeamOptions>();
@@ -74,7 +45,7 @@ function Drafts({ endpoint }: { endpoint: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void request<Draft[]>(endpoint, controller.signal).then(setItems).catch((err: Error) => {
+    void requestCommunity<Draft[]>(endpoint, controller.signal).then(setItems).catch((err: Error) => {
       if (!controller.signal.aborted) setError(err.message);
     });
     return () => controller.abort();
@@ -82,10 +53,10 @@ function Drafts({ endpoint }: { endpoint: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void request<GrantOption[]>(endpoint + "/grant-options", controller.signal)
+    void requestCommunity<GrantOption[]>(endpoint + "/grant-options", controller.signal)
       .then(result => { if (!controller.signal.aborted) setGrantOptions(result); })
       .catch(() => { if (!controller.signal.aborted) setGrantsFailed(true); });
-    void request<TeamOptions>(endpoint + "/team-options", controller.signal)
+    void requestCommunity<TeamOptions>(endpoint + "/team-options", controller.signal)
       .then(result => { if (!controller.signal.aborted) setTeamOptions(result); })
       .catch(() => { if (!controller.signal.aborted) setTeamFailed(true); });
     return () => controller.abort();
@@ -98,11 +69,27 @@ function Drafts({ endpoint }: { endpoint: string }) {
     setPending(true);
     setError("");
     try {
-      const result = await request<{ id: number }>(current.id ? `${endpoint}/${current.id}` : endpoint, undefined, current.id ? "PUT" : "POST", current);
+      const result = await requestCommunity<{ id: number }>(current.id ? `${endpoint}/${current.id}` : endpoint, undefined, current.id ? "PUT" : "POST", current);
       const saved = { ...current, id: result.id, title: current.title.trim(), revision: current.revision + 1, updatedAt: new Date().toISOString() };
       setItems(previous => [saved, ...(previous ?? []).filter(item => item.id !== saved.id)]);
       setDraft(undefined);
       toast.success("Draf PkM disimpan.", workspaceToastOptions);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function submit(item: Draft) {
+    if (pending || !window.confirm(`Ajukan “${item.title}”? Usulan akan dikunci setelah dikirim.`)) return;
+    setPending(true);
+    setError("");
+    try {
+      await requestCommunity(`${endpoint}/${item.id}/submit`, undefined, "POST", { revision: item.revision, confirmed: true });
+      setItems(previous => previous?.map(row => row.id === item.id
+        ? { ...row, revision: row.revision + 1, submittedAt: new Date().toISOString() } : row));
+      toast.success("Usulan PkM berhasil diajukan.", workspaceToastOptions);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -116,7 +103,7 @@ function Drafts({ endpoint }: { endpoint: string }) {
     try {
       if (!(await confirmRemoval("Hapus draf PkM?", item.title))) return;
       setError("");
-      await request(`${endpoint}/${item.id}`, undefined, "DELETE", { revision: item.revision });
+      await requestCommunity(`${endpoint}/${item.id}`, undefined, "DELETE", { revision: item.revision });
       setItems(previous => previous?.filter(row => row.id !== item.id));
       if (draft?.id === item.id) setDraft(undefined);
       toast.success("Draf PkM dihapus.", workspaceToastOptions);
@@ -151,22 +138,31 @@ function Drafts({ endpoint }: { endpoint: string }) {
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle>Draf usulan</CardTitle>
+        <CardTitle>Usulan Pengabdian</CardTitle>
         <Button data-action-tone="positive" type="button" size="sm" disabled={pending || !!draft || !items} onClick={() => setDraft(blank)}><Plus size={16} aria-hidden="true" /> Tambah draf</Button>
       </CardHeader>
       <CardContent>
-        {!items && !error && <p role="status" className="text-sm text-muted-foreground">Memuat draf…</p>}
-        {items?.length === 0 && <p className="text-sm text-muted-foreground">Belum ada draf usulan PkM.</p>}
+        {!items && !error && <p role="status" className="text-sm text-muted-foreground">Memuat usulan…</p>}
+        {items?.length === 0 && <p className="text-sm text-muted-foreground">Belum ada usulan PkM.</p>}
         {!!items?.length && <ul className="divide-y divide-border">
           {items.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
             <div className="min-w-0"><p className="break-words font-medium">{item.title}</p>
               <p className="break-words text-xs text-muted-foreground">{item.data.partner && `${item.data.partner} · `}{dates.format(new Date(item.updatedAt))}</p>
+              <p className="mt-1 text-xs font-medium">{item.submittedAt ? "Diajukan" : "Draf"}</p>
               {item.scheme && <p className="mt-1 text-xs text-brand">{item.scheme} · {item.period}</p>}
               {item.data.budget && <p className="mt-1 text-xs text-muted-foreground">Estimasi {budgetFormat.format(BigInt(item.data.budget))}</p>}
             </div>
-            <div className="flex gap-1">
+            <div className="flex flex-wrap gap-1">
+              <Button type="button" size="sm" variant="outline" disabled={pending || !!draft} onClick={() => setPreview(item)}>
+                <Eye size={15} aria-hidden="true" /> Pratinjau / PDF
+              </Button>
+              {!item.submittedAt && <>
+              <Button data-action-tone="positive" type="button" size="sm" disabled={pending || !!draft} onClick={() => void submit(item)}>
+                <Send size={15} aria-hidden="true" /> Ajukan Usulan
+              </Button>
               <Button data-action-tone="edit" type="button" size="sm" variant="ghost" onClick={() => setDraft(item)} disabled={pending || !!draft}><Pencil size={15} aria-hidden="true" /> Ubah</Button>
               <Button data-action-tone="danger" type="button" size="sm" variant="ghost" className="text-destructive" onClick={() => void remove(item)} disabled={pending || !!draft}><Trash2 size={15} aria-hidden="true" /> Hapus</Button>
+              </>}
             </div>
           </li>)}
         </ul>}
@@ -181,7 +177,7 @@ function Drafts({ endpoint }: { endpoint: string }) {
           <label className="block text-sm">Skema dan periode
             <select className="mt-1 block w-full" required={!!grantOptions?.length} value={draft.grantVersionId || ""} onChange={event => {
               const option = grantOptions?.find(item => item.id === Number(event.target.value));
-              setDraft({ ...draft, grantVersionId: option?.id ?? 0, scheme: option?.scheme ?? "", period: option?.period ?? "", grantBudget: option?.budget ?? "" });
+              setDraft({ ...draft, grantVersionId: option?.id ?? 0, scheme: option?.scheme ?? "", period: option?.period ?? "", grantBudget: option?.budget ?? "", proposalYear: option?.year });
             }}>
               <option value="">Pilih skema</option>
               {grantOptions?.map(option => <option key={option.id} value={option.id}>{option.scheme} · {option.period} ({option.year})</option>)}
@@ -211,7 +207,7 @@ function Drafts({ endpoint }: { endpoint: string }) {
               communityTeam
               teamHint="Pilih maksimal 3 anggota dosen dari Master Data."
               data={{ team: draft.data.members ?? [], students: draft.data.students ?? [] }}
-              options={{ fields: [], budgetCategories: [], lecturers: teamOptions.lecturers.filter(item => item.id !== teamOptions.chair.id), students: teamOptions.students }}
+              options={{ fields: [], budgetCategories: [], lecturers: teamOptions.lecturers.filter(item => item.id !== teamOptions.chair.id).map(item => ({ ...item, name: item.code ? `${item.name} · ${item.code}` : item.name })), students: teamOptions.students }}
               onData={data => setDraft(previous => previous && { ...previous, data: { ...previous.data, members: data.team, students: data.students } })} />
           </>}
           {draft.data.team && <details className="text-xs text-muted-foreground">
@@ -309,8 +305,12 @@ function Drafts({ endpoint }: { endpoint: string }) {
         <div className="flex flex-wrap gap-2">
           <Button data-action-tone="positive" type="submit" disabled={pending}><Save size={15} aria-hidden="true" /> {pending ? "Menyimpan…" : "Simpan draf"}</Button>
           <Button type="button" variant="outline" disabled={pending} onClick={() => { setDraft(undefined); setError(""); }}>Batal</Button>
+          <Button data-action-tone="info" type="button" variant="outline" disabled={pending} onClick={() => setPreview(draft)}>
+            <Eye size={15} aria-hidden="true" /> Pratinjau / PDF Usulan PkM
+          </Button>
         </div>
       </form></CardContent>
     </Card>}
+    {preview && <CommunityPrintPreview draft={preview} institutionName={institutionName} teamOptions={teamOptions} onClose={() => setPreview(undefined)} />}
   </div>;
 }
