@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, BriefcaseBusiness, Building2, CalendarDays, Check, ChevronDown, ChevronsLeft, ChevronsRight, ClipboardList, Database, FileText, FlaskConical, GraduationCap, Layers3, LayoutDashboard, Menu, Moon, Network, Palette, Search, Settings, ShieldCheck, Sun, UserRound, UsersRound, Wallet, X } from "lucide-react";
+import { BookOpen, BriefcaseBusiness, Building2, CalendarDays, Check, ChevronDown, ChevronsLeft, ChevronsRight, ClipboardList, Database, FileText, FlaskConical, GraduationCap, Layers3, LayoutDashboard, Menu, Moon, Network, Palette, Search, Settings, ShieldCheck, Sun, Trash2, UserRound, UsersRound, Wallet, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SiteBranding } from "@/lib/site-branding";
 import Image from "next/image";
@@ -89,6 +89,7 @@ function Navigation({ system, canAccess, canAudit, canMaster, canGrant, canResea
   if (canSelection || canAudit || canGrant || system) reference.push({ label: "Analitik & Ekspor", href: "/simp2m/analitik", icon: ClipboardList });
   if (canMaster) master.push({ label: "Daftar master data", href: "/simp2m/master-data", icon: Database });
   if (system) administration.push({ label: "Institusi", href: "/simp2m/akses?section=institutions", icon: Building2 });
+  if (system) administration.push({ label: "Hapus Data Usulan", href: "/simp2m/hapus-usulan", icon: Trash2 });
   if (canAccess) administration.push({ label: "Manajemen User", href: "/simp2m/akses", icon: UsersRound });
   if (canAudit) administration.push({ label: "Audit", href: "/simp2m/akses?section=audit", icon: ClipboardList });
   account.push({ label: "Pengaturan", href: "/simp2m/pengaturan", icon: Settings });
