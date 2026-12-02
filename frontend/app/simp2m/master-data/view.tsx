@@ -273,7 +273,7 @@ export function MasterDataPanel({ initialKind }: { initialKind?: string }) {
       {!accountsView && selected?.canMasterManage && (adding || edit) && <Card className="workspace-panel rounded-md">
         <CardHeader><CardTitle>{edit ? "Ubah data" : "Tambah data"} · {dataset.name}</CardTitle></CardHeader>
         <CardContent>
-          <form key={`${collection}/${kind}/${edit?.id ?? "new"}`} method="post" onSubmit={event => void save(event)} className="workspace-fields grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <form key={`${collection}/${kind}/${edit?.id ?? "new"}`} method="post" onSubmit={event => void save(event)} className="workspace-fields grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Input label={dataset.codeLabel ?? "Kode"} name="code" defaultValue={edit?.code} required maxLength={64} />
             <Input label="Nama" name="name" defaultValue={edit?.name} required maxLength={200} />
             {dataset.contact && <Input label="Email" name="email" type="email" defaultValue={edit?.email} maxLength={254} hint={kind === "lecturers" ? "Email ini dipakai untuk membuat atau mencocokkan akun saat profil dosen pertama kali disiapkan." : undefined} />}
@@ -308,13 +308,9 @@ export function MasterDataPanel({ initialKind }: { initialKind?: string }) {
                   {Object.entries(officialPositionLabels).map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
                 </select>
               </div>
-              <div className="space-y-1">
-                <label htmlFor="master-signature-title" className="block text-sm">Jabatan pada dokumen</label>
-                <input id="master-signature-title" name="signatureTitle" maxLength={120}
-                  defaultValue={edit?.signatureTitle ?? ""} placeholder={officialPos === "ketua_lppm" ? "Contoh: Plt. Kepala LPPM" : officialPositionLabels[officialPos]}
-                  className="w-full rounded border border-input bg-card p-2" />
-                <p className="text-xs text-muted-foreground">Kosongkan untuk memakai jabatan bawaan template.</p>
-              </div>
+              <Input id="master-signature-title" label="Jabatan pada dokumen" name="signatureTitle" maxLength={120}
+                defaultValue={edit?.signatureTitle ?? ""} placeholder={officialPos === "ketua_lppm" ? "Contoh: Plt. Kepala LPPM" : officialPositionLabels[officialPos]}
+                hint="Kosongkan untuk memakai jabatan bawaan template." />
               {(officialPos === "kaprodi" || officialPos === "dekan") && <div>
                 <label htmlFor="master-official-unit" className="block text-sm">{officialPos === "kaprodi" ? "Program Studi" : "Fakultas"}</label>
                 <select id="master-official-unit" name="parent" defaultValue={edit?.parentId ?? ""} className="w-full rounded border border-input bg-card p-2">
@@ -325,8 +321,8 @@ export function MasterDataPanel({ initialKind }: { initialKind?: string }) {
                 </select>
               </div>}
             </>}
-            <label className="flex min-h-8 items-center gap-2"><input type="checkbox" name="active" defaultChecked={edit?.active ?? true} /> Aktif</label>
-            <div className="workspace-form-actions">
+            <label className="flex min-h-9 items-center gap-2 self-end"><input type="checkbox" name="active" defaultChecked={edit?.active ?? true} /> Aktif</label>
+            <div className="workspace-form-actions self-end">
               <Button type="button" variant="outline" disabled={pending} onClick={() => { setEdit(undefined); setAdding(false); }}>Batal</Button>
               <Button data-action-tone="positive" type="submit" disabled={pending}><Save size={15} aria-hidden="true" /> Simpan</Button>
             </div>

@@ -11,7 +11,31 @@ const statements = [
 ];
 const ratings = [1, 2, 3, 4];
 
-export function CommunitySatisfactionForm({ institutionName }: { institutionName: string }) {
+export type SatisfactionSignature = {
+  city?: string;
+  date?: string;
+  position?: string;
+  name?: string;
+};
+
+export function CommunitySatisfactionForm({
+  institutionName,
+  signature,
+}: {
+  institutionName: string;
+  signature?: SatisfactionSignature;
+}) {
+  const cityText = signature?.city?.trim() || "[Kota]";
+  const dateText = signature?.date?.trim() || "[Tanggal-Bulan-Tahun]";
+  const positionText = signature?.position?.trim();
+  const nameText = signature?.name?.trim() || "[Nama Responden]";
+  const identityRows: [string, string | undefined][] = [
+    ["Nama", signature?.name?.trim()],
+    ["Jabatan", signature?.position?.trim()],
+    ["Lokasi Pengabdian", undefined],
+    ["No. HP / WA", undefined],
+  ];
+
   return <section className="space-y-2 text-xs">
     {/* eslint-disable-next-line @next/next/no-img-element */}
     <img src="/images/pkm-letterhead.jpg" width={1674} height={307} alt="Kop surat Universitas Anwar Medika" className="h-auto w-full" />
@@ -21,8 +45,8 @@ export function CommunitySatisfactionForm({ institutionName }: { institutionName
     <div>
       <h3 className="font-bold">Identitas Responden</h3>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-        {["Nama", "Jabatan", "Lokasi Pengabdian", "No. HP / WA"].map(label => <div className="contents" key={label}>
-          <dt>{label}</dt><dd className="border-b border-dotted border-black" />
+        {identityRows.map(([label, value]) => <div className="contents" key={label}>
+          <dt>{label}</dt><dd className="border-b border-dotted border-black px-1">{value || ""}</dd>
         </div>)}
       </dl>
     </div>
@@ -48,7 +72,7 @@ export function CommunitySatisfactionForm({ institutionName }: { institutionName
       <div className="h-5 border-b border-dotted border-black" /><div className="h-5 border-b border-dotted border-black" />
     </div>
     <div className="proposal-print-signatures ml-auto w-fit text-center">
-      <p>[Kota], [Tanggal-Bulan-Tahun]</p><p>Mengetahui,</p><p>Jabatan: ……………………</p><p className="mt-6">[Nama Responden]</p>
+      <p>{cityText}, {dateText}</p><p>Mengetahui,</p><p>{positionText ? `Jabatan: ${positionText}` : "Jabatan: ……………………"}</p><p className="mt-6 font-medium">{nameText}</p>
     </div>
   </section>;
 }

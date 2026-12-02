@@ -1,0 +1,1 @@
+ALTER TABLE site_branding ADD COLUMN login_bg MEDIUMBLOB NULL;

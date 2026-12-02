@@ -40,6 +40,7 @@ function ActivityWorkspace({ institution, kind }: { institution: Institution; ki
   const [projectId, setProjectId] = useState<number>();
   const [error, setError] = useState("");
   const [survey, setSurvey] = useState(false);
+  const [surveySignature, setSurveySignature] = useState({ city: "", date: "", position: "", name: "" });
   const endpoint = `/api/v1/iam/institutions/${institution.id}/community`;
   const project = items?.find(item => item.id === projectId) ?? items?.[0];
 
@@ -77,14 +78,20 @@ function ActivityWorkspace({ institution, kind }: { institution: Institution; ki
     </Card>
     {kind === "final" && <Card>
       <CardHeader><CardTitle>Instrumen Kepuasan Mitra Pengabdian</CardTitle></CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Input label="Kota (TTD)" placeholder="Contoh: Sidoarjo" value={surveySignature.city} onChange={e => setSurveySignature(s => ({ ...s, city: e.target.value }))} />
+          <Input label="Tanggal (TTD)" placeholder="Contoh: 2 Desember 2026" value={surveySignature.date} onChange={e => setSurveySignature(s => ({ ...s, date: e.target.value }))} />
+          <Input label="Jabatan (TTD)" placeholder="Contoh: Ketua Mitra" value={surveySignature.position} onChange={e => setSurveySignature(s => ({ ...s, position: e.target.value }))} />
+          <Input label="Nama Penanda Tangan" placeholder="Nama lengkap responden" value={surveySignature.name} onChange={e => setSurveySignature(s => ({ ...s, name: e.target.value }))} />
+        </div>
         <Button type="button" variant="outline" onClick={() => setSurvey(true)}>
           <Printer size={15} aria-hidden="true" /> Pratinjau / PDF Instrumen Kepuasan
         </Button>
       </CardContent>
     </Card>}
     {survey && <PrintPreviewDialog title="Instrumen Kepuasan Mitra Pengabdian" onClose={() => setSurvey(false)}>
-      <CommunitySatisfactionForm institutionName={institution.name} />
+      <CommunitySatisfactionForm institutionName={institution.name} signature={surveySignature} />
     </PrintPreviewDialog>}
   </div>;
 }

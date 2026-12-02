@@ -18,7 +18,7 @@ export function BrandingSettings({ branding }: { branding: SiteBranding }) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
-    for (const field of ["logo", "favicon"]) {
+    for (const field of ["logo", "favicon", "loginBg"]) {
       const file = data.get(field);
       if (file instanceof File && !file.name) data.delete(field);
     }
@@ -54,8 +54,9 @@ export function BrandingSettings({ branding }: { branding: SiteBranding }) {
           <Input name="websiteName" label="Nama website (judul di browser)" defaultValue={branding.websiteName} maxLength={120} required />
           <p className="text-sm text-muted-foreground">Gunakan PNG atau JPEG hingga 2048 × 2048 piksel.</p>
           {[
-            { name: "logo", label: "Logo sistem", limit: "2 MB", url: branding.logoUrl, reset: "resetLogo" },
-            { name: "favicon", label: "Favicon", limit: "256 KB", url: branding.faviconUrl, reset: "resetFavicon" },
+            { name: "logo", label: "Logo sistem", limit: "2 MB", url: branding.logoUrl, reset: "resetLogo", resetLabel: "Kembalikan logo bawaan" },
+            { name: "favicon", label: "Favicon", limit: "256 KB", url: branding.faviconUrl, reset: "resetFavicon", resetLabel: "Kembalikan favicon bawaan" },
+            { name: "loginBg", label: "Background login (Website / Desktop)", limit: "10 MB", url: branding.loginBgUrl ?? null, reset: "resetLoginBg", resetLabel: "Kembalikan background login bawaan" },
           ].map(asset => <div key={asset.name} className="space-y-2">
             <div className="flex items-end gap-3">
               {asset.url && <Image src={asset.url} alt={asset.label + " saat ini"} width={40} height={40} unoptimized className="size-10 shrink-0 rounded border border-border bg-white object-contain p-1" />}
@@ -64,7 +65,7 @@ export function BrandingSettings({ branding }: { branding: SiteBranding }) {
               </div>
             </div>
             {asset.url && <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name={asset.reset} /> Kembalikan {asset.name} bawaan
+              <input type="checkbox" name={asset.reset} /> {asset.resetLabel}
             </label>}
           </div>)}
           <Button type="submit" disabled={pending}>{pending ? "Menyimpan…" : "Simpan identitas situs"}</Button>

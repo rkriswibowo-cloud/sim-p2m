@@ -5,6 +5,7 @@ export interface SiteBranding {
   websiteName: string;
   logoUrl: string | null;
   faviconUrl: string | null;
+  loginBgUrl?: string | null;
 }
 
 const defaults: SiteBranding = {
@@ -12,6 +13,7 @@ const defaults: SiteBranding = {
   websiteName: "SIM-P2M | Universitas Anwar Medika",
   logoUrl: null,
   faviconUrl: null,
+  loginBgUrl: null,
 };
 
 export const getSiteBranding = cache(async (): Promise<SiteBranding> => {

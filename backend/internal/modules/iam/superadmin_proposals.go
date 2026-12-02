@@ -148,7 +148,7 @@ func deleteResearchProposalCascade(ctx context.Context, tx *sql.Tx, tenant, prop
 	}{
 		{"DELETE FROM funding_recommendations WHERE institution_id=? AND program='research' AND proposal_id=?", []any{tenant, proposalID}},
 		{"DELETE FROM research_projects WHERE institution_id=? AND proposal_id=?", []any{tenant, proposalID}},
-		{"DELETE FROM journal_evidence WHERE journal_id IN (SELECT id FROM research_journal WHERE proposal_id=?)", []any{proposalID}},
+		{"DELETE FROM research_journal_evidence WHERE journal_id IN (SELECT id FROM research_journal WHERE proposal_id=?)", []any{proposalID}},
 		{"DELETE FROM research_journal WHERE proposal_id=?", []any{proposalID}},
 		{"DELETE FROM research_reports WHERE proposal_id=?", []any{proposalID}},
 		{"DELETE FROM progress_report_uploads WHERE proposal_id=?", []any{proposalID}},
@@ -209,7 +209,7 @@ func deleteAllResearchProposalsCascade(ctx context.Context, tx *sql.Tx, tenant i
 	}{
 		{"DELETE FROM funding_recommendations WHERE institution_id=? AND program='research'", []any{tenant}},
 		{"DELETE FROM research_projects WHERE institution_id=?", []any{tenant}},
-		{"DELETE FROM journal_evidence WHERE journal_id IN (SELECT id FROM research_journal WHERE proposal_id IN (SELECT id FROM research_proposals WHERE institution_id=?))", []any{tenant}},
+		{"DELETE FROM research_journal_evidence WHERE journal_id IN (SELECT id FROM research_journal WHERE proposal_id IN (SELECT id FROM research_proposals WHERE institution_id=?))", []any{tenant}},
 		{"DELETE FROM research_journal WHERE proposal_id IN (SELECT id FROM research_proposals WHERE institution_id=?)", []any{tenant}},
 		{"DELETE FROM research_reports WHERE proposal_id IN (SELECT id FROM research_proposals WHERE institution_id=?)", []any{tenant}},
 		{"DELETE FROM progress_report_uploads WHERE proposal_id IN (SELECT id FROM research_proposals WHERE institution_id=?)", []any{tenant}},

@@ -38,8 +38,8 @@ export function ResearchAchievements({ institutions }: { institutions: Instituti
           {institutions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </Field>}
-      {institution?.canResearch && <ProposalAchievements key={tenant} endpoint={`${endpoint}/research`} />}
-      {institution?.canVerify && <AchievementReviews key={tenant} endpoint={`${endpoint}/achievement-reviews`} />}
+      {institution?.canResearch && <ProposalAchievements key={`proposal-${tenant}`} endpoint={`${endpoint}/research`} />}
+      {institution?.canVerify && <AchievementReviews key={`review-${tenant}`} endpoint={`${endpoint}/achievement-reviews`} />}
       {!institution && <p className="text-sm text-muted-foreground">Belum ada institusi aktif dengan izin Penelitian.</p>}
     </CardContent>
   </Card>;

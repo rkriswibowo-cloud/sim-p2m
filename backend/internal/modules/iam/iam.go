@@ -37,7 +37,7 @@ func Register(router *gin.Engine, live, trial *sql.DB, origin string) {
 	liveService.routes(router.Group("/api/v1/iam"))
 	router.GET("/api/v1/branding", liveService.getBranding)
 	router.GET("/api/v1/branding/:asset", liveService.brandingImage)
-	router.PUT("/api/v1/iam/branding", liveService.mutationWithLimit("system", liveService.updateBranding, logoLimit+faviconLimit+(64<<10)))
+	router.PUT("/api/v1/iam/branding", liveService.mutationWithLimit("system", liveService.updateBranding, logoLimit+faviconLimit+loginBgLimit+(64<<10)))
 	if trial != nil {
 		trialService := service{db: trial, auth: auth.Store{DB: live}, origin: origin, trial: true}
 		trialService.routes(router.Group("/api/v1/trial/:role/iam"))
@@ -241,7 +241,7 @@ func (s service) authorize(c *gin.Context, a *actor, permission string) bool {
 		return true
 	}
 	if permission == "system" || a.mode == "trial" {
-		c.Status(403)
+		c.AbortWithStatus(403)
 		return false
 	}
 	err := s.roleForPermission(c.Request.Context(), *a, permission, &a.role)
