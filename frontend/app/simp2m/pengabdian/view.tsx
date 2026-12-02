@@ -9,11 +9,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { confirmRemoval, workspaceToastOptions } from "../confirm-removal";
 import { ProposalFields } from "../penelitian/proposal-fields";
+import { ScheduleFields } from "./schedule-fields";
 import { CommunityPrintPreview } from "./print-preview";
 import { budgetFormat, budgetGroups, costTotal, requestCommunity, totalCosts } from "./proposal-data";
-import type { Draft, DraftData, TeamOptions } from "./proposal-data";
+import type { CommunityTemplate, Draft, DraftData, TeamOptions } from "./proposal-data";
 
-type GrantOption = { id: number; scheme: string; period: string; year: number; budget: string };
+type GrantOption = { id: number; scheme: string; period: string; year: number; budget: string; communityTemplate: CommunityTemplate };
 type Institution = { id: number; name: string };
 
 const blank: Draft = { id: 0, title: "", revision: 0, updatedAt: "", data: { partner: "", location: "", need: "", plan: "", outcome: "", budget: "" } };
@@ -88,7 +89,7 @@ function Drafts({ endpoint, institutionName }: { endpoint: string; institutionNa
     try {
       await requestCommunity(`${endpoint}/${item.id}/submit`, undefined, "POST", { revision: item.revision, confirmed: true });
       setItems(previous => previous?.map(row => row.id === item.id
-        ? { ...row, revision: row.revision + 1, submittedAt: new Date().toISOString() } : row));
+        ? { ...row, revision: row.revision + 1, submittedAt: row.submittedAt ?? new Date().toISOString(), selectionStatus: "submitted", selectionNote: "", fundingRequired: row.submittedAt ? row.fundingRequired : true } : row));
       toast.success("Usulan PkM berhasil diajukan.", workspaceToastOptions);
     } catch (err) {
       setError((err as Error).message);
@@ -131,6 +132,7 @@ function Drafts({ endpoint, institutionName }: { endpoint: string; institutionNa
   }
 
   const schedule = draft?.data.schedule ?? [];
+  const sister = draft?.communityTemplate === "sister_school";
   const costs = draft?.data.costs ?? [];
   const targets = draft?.data.targets ?? [];
 
@@ -148,7 +150,11 @@ function Drafts({ endpoint, institutionName }: { endpoint: string; institutionNa
           {items.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
             <div className="min-w-0"><p className="break-words font-medium">{item.title}</p>
               <p className="break-words text-xs text-muted-foreground">{item.data.partner && `${item.data.partner} · `}{dates.format(new Date(item.updatedAt))}</p>
-              <p className="mt-1 text-xs font-medium">{item.submittedAt ? "Diajukan" : "Draf"}</p>
+              <p className="mt-1 text-xs font-medium">{item.submittedAt ? ({submitted: "Diajukan", admin_revision: "Revisi Administrasi", rejected_admin: "Ditolak Administrasi", admin_verified: "Lolos Administrasi", under_review: "Dalam Review", review_completed: "Review Selesai"} as Record<string, string>)[item.selectionStatus ?? ""] ?? "Diajukan" : "Draf"}</p>
+              {item.submittedAt && item.selectionNote && <p className="text-xs whitespace-pre-wrap">{item.selectionNote}</p>}
+              {item.fundingDecision && item.fundingDecision !== "pending" && <p className="text-sm">
+                {item.fundingDecision === "funded" ? `Didanai · ${budgetFormat.format(BigInt(item.approvedBudget ?? "0"))}` : "Tidak Didanai"}{item.fundingNote && ` · ${item.fundingNote}`}
+              </p>}
               {item.scheme && <p className="mt-1 text-xs text-brand">{item.scheme} · {item.period}</p>}
               {item.data.budget && <p className="mt-1 text-xs text-muted-foreground">Estimasi {budgetFormat.format(BigInt(item.data.budget))}</p>}
             </div>
@@ -156,12 +162,12 @@ function Drafts({ endpoint, institutionName }: { endpoint: string; institutionNa
               <Button type="button" size="sm" variant="outline" disabled={pending || !!draft} onClick={() => setPreview(item)}>
                 <Eye size={15} aria-hidden="true" /> Pratinjau / PDF
               </Button>
-              {!item.submittedAt && <>
+              {(!item.submittedAt || item.selectionStatus === "admin_revision") && <>
               <Button data-action-tone="positive" type="button" size="sm" disabled={pending || !!draft} onClick={() => void submit(item)}>
-                <Send size={15} aria-hidden="true" /> Ajukan Usulan
+                <Send size={15} aria-hidden="true" /> {item.submittedAt ? "Kirim Ulang Revisi" : "Ajukan Usulan"}
               </Button>
               <Button data-action-tone="edit" type="button" size="sm" variant="ghost" onClick={() => setDraft(item)} disabled={pending || !!draft}><Pencil size={15} aria-hidden="true" /> Ubah</Button>
-              <Button data-action-tone="danger" type="button" size="sm" variant="ghost" className="text-destructive" onClick={() => void remove(item)} disabled={pending || !!draft}><Trash2 size={15} aria-hidden="true" /> Hapus</Button>
+              {!item.submittedAt && <Button data-action-tone="danger" type="button" size="sm" variant="ghost" className="text-destructive" onClick={() => void remove(item)} disabled={pending || !!draft}><Trash2 size={15} aria-hidden="true" /> Hapus</Button>}
               </>}
             </div>
           </li>)}
@@ -172,15 +178,17 @@ function Drafts({ endpoint, institutionName }: { endpoint: string; institutionNa
       <CardHeader><CardTitle>{draft.id ? "Ubah draf" : "Draf baru"}</CardTitle></CardHeader>
       <CardContent><form onSubmit={save} data-community-editing="" className="space-y-3">
         <Input id="pkm-title" label="Judul kegiatan" required maxLength={300} disabled={pending} value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} />
-        <fieldset disabled={pending || !grantOptions} className="min-w-0 space-y-2 rounded-lg border border-border p-3">
+        <fieldset disabled={pending || !grantOptions || !!draft.submittedAt} className="min-w-0 space-y-2 rounded-lg border border-border p-3">
           <legend className="px-1 text-sm font-semibold">Skema Hibah Pengabdian</legend>
           <label className="block text-sm">Skema dan periode
             <select className="mt-1 block w-full" required={!!grantOptions?.length} value={draft.grantVersionId || ""} onChange={event => {
               const option = grantOptions?.find(item => item.id === Number(event.target.value));
-              setDraft({ ...draft, grantVersionId: option?.id ?? 0, scheme: option?.scheme ?? "", period: option?.period ?? "", grantBudget: option?.budget ?? "", proposalYear: option?.year });
+              if (schedule.length && sister !== (option?.communityTemplate === "sister_school") &&
+                  !window.confirm("Format jadwal berbeda antara skema. Ganti skema dan periksa kembali rentang setiap kegiatan?")) return;
+              setDraft({ ...draft, grantVersionId: option?.id ?? 0, communityTemplate: option?.communityTemplate, scheme: option?.scheme ?? "", period: option?.period ?? "", grantBudget: option?.budget ?? "", proposalYear: option?.year });
             }}>
               <option value="">Pilih skema</option>
-              {grantOptions?.map(option => <option key={option.id} value={option.id}>{option.scheme} · {option.period} ({option.year})</option>)}
+              {grantOptions?.map(option => <option key={option.id} value={option.id}>{option.scheme} · {option.period}{option.communityTemplate === "sister_school" && !/^sister[ -]?school$/i.test(option.scheme) ? " · Sister School" : ""} ({option.year})</option>)}
               {!!draft.grantVersionId && !grantOptions?.some(option => option.id === draft.grantVersionId) &&
                 <option value={draft.grantVersionId}>{draft.scheme} · {draft.period} (pilihan tersimpan)</option>}
             </select>
@@ -204,12 +212,18 @@ function Drafts({ endpoint, institutionName }: { endpoint: string; institutionNa
             {!teamOptions.lecturers.some(item => item.id !== teamOptions.chair.id) && <p className="text-xs text-muted-foreground">Belum ada dosen aktif lain di Master Data untuk dipilih sebagai anggota.</p>}
             {!teamOptions.students.length && <p className="text-xs text-muted-foreground">Belum ada mahasiswa aktif di Master Data.</p>}
             <ProposalFields step={1} title="" field={null} budget="0" disabled={pending} onTitle={() => {}} onField={() => {}}
-              communityTeam
-              teamHint="Pilih maksimal 3 anggota dosen dari Master Data."
+              communityTeam maxTeam={sister ? 2 : 3}
+              teamHint={`Pilih maksimal ${sister ? 2 : 3} anggota dosen dari Master Data.`}
               data={{ team: draft.data.members ?? [], students: draft.data.students ?? [] }}
               options={{ fields: [], budgetCategories: [], lecturers: teamOptions.lecturers.filter(item => item.id !== teamOptions.chair.id).map(item => ({ ...item, name: item.code ? `${item.name} · ${item.code}` : item.name })), students: teamOptions.students }}
               onData={data => setDraft(previous => previous && { ...previous, data: { ...previous.data, members: data.team, students: data.students } })} />
           </>}
+          {sister && <div className="grid gap-3 sm:grid-cols-2">
+            <Input id="pkm-chair-expertise" label="Bidang keahlian ketua tim" maxLength={200}
+              value={draft.data.chairExpertise ?? ""} onChange={event => update("chairExpertise", event.target.value)} />
+            <Input id="pkm-chair-hours" label="Alokasi waktu ketua tim (jam/minggu)" type="number" min={1} max={168}
+              value={draft.data.chairHours || ""} onChange={event => update("chairHours", Number(event.target.value))} />
+          </div>}
           {draft.data.team && <details className="text-xs text-muted-foreground">
             <summary><Eye size={15} className="mr-1 inline shrink-0 align-text-bottom" aria-hidden="true" /> Catatan tim dari draf lama</summary>
             <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{draft.data.team}</p>
@@ -217,9 +231,16 @@ function Drafts({ endpoint, institutionName }: { endpoint: string; institutionNa
         </fieldset>
         <fieldset disabled={pending} className="grid min-w-0 gap-3 rounded-lg border border-border p-3 sm:grid-cols-2">
           <legend className="px-1 text-sm font-semibold">Mitra dan Sasaran</legend>
-          <Input id="pkm-partner" label="Nama mitra" maxLength={200} value={draft.data.partner} onChange={event => update("partner", event.target.value)} />
+          <Input id="pkm-partner" label={sister ? "Nama sekolah mitra" : "Nama mitra"} maxLength={200} value={draft.data.partner} onChange={event => update("partner", event.target.value)} />
           <Input id="pkm-location" label="Lokasi kegiatan" maxLength={300} value={draft.data.location} onChange={event => update("location", event.target.value)} />
           <Input id="pkm-audience" label="Kelompok sasaran" maxLength={300} value={draft.data.audience ?? ""} onChange={event => update("audience", event.target.value)} />
+          {sister && <>
+            <Input id="pkm-partner-representative" label="Nama penandatangan sekolah mitra" maxLength={200}
+              value={draft.data.partnerRepresentative ?? ""} onChange={event => update("partnerRepresentative", event.target.value)} />
+            <Input id="pkm-partner-identifier" label="NIP / NIK / NUPTK penandatangan sekolah mitra" maxLength={64}
+              value={draft.data.partnerIdentifier ?? ""} onChange={event => update("partnerIdentifier", event.target.value)} />
+            <a className="text-sm text-primary underline" href="/templates/sister-school/pernyataan-mitra.docx" download>Unduh surat pernyataan mitra</a>
+          </>}
           <Input id="pkm-map" label="Tautan peta lokasi (opsional)" type="url" maxLength={2048} value={draft.data.locationMap ?? ""} onChange={event => update("locationMap", event.target.value)} />
         </fieldset>
         <fieldset disabled={pending} className="grid min-w-0 gap-3 rounded-lg border border-border p-3 sm:grid-cols-2">
@@ -276,31 +297,21 @@ function Drafts({ endpoint, institutionName }: { endpoint: string; institutionNa
           </div>
         </fieldset>
         <fieldset disabled={pending} className="grid min-w-0 gap-3 rounded-lg border border-border p-3 sm:grid-cols-2">
-          <legend className="px-1 text-sm font-semibold">F. Jadwal Pelaksanaan</legend>
+          <legend className="px-1 text-sm font-semibold">{sister ? "J. Jadwal Pelaksanaan" : "F. Jadwal Pelaksanaan"}</legend>
           <Input id="pkm-start" label="Rencana mulai" type="date" value={draft.data.startsOn ?? ""} onChange={event => update("startsOn", event.target.value)} />
           <Input id="pkm-end" label="Rencana selesai" type="date" min={draft.data.startsOn || undefined} value={draft.data.endsOn ?? ""} onChange={event => update("endsOn", event.target.value)} />
-          <div className="space-y-2 sm:col-span-2">
-            {schedule.map((row, index) => <div key={index} className="grid items-end gap-2 rounded-md border border-border p-2 sm:grid-cols-[minmax(0,2fr)_1fr_1fr_auto]">
-              <Input label={`Kegiatan ${index + 1}`} maxLength={300} required value={row.activity}
-                onChange={event => update("schedule", schedule.map((item, i) => i === index ? { ...item, activity: event.target.value } : item))} />
-              {(["from", "to"] as const).map(key => <Input label={key === "from" ? "Bulan mulai" : "Bulan selesai"} key={key}
-                type="number" min={key === "to" ? row.from : 1} max={8} required value={row[key] || ""}
-                onChange={event => update("schedule", schedule.map((item, i) => i === index ? { ...item, [key]: Number(event.target.value) } : item))} />)}
-              <Button data-action-tone="danger" type="button" variant="ghost" className="text-destructive" onClick={() => update("schedule", schedule.filter((_, i) => i !== index))}
-                aria-label={`Hapus kegiatan ${index + 1}`}><Trash2 size={16} aria-hidden="true" /></Button>
-            </div>)}
-            <Button data-action-tone="positive" type="button" size="sm" variant="outline" disabled={schedule.length >= 30}
-              onClick={() => update("schedule", [...schedule, { activity: "", from: 1, to: 1 }])}><Plus size={16} aria-hidden="true" /> Tambah kegiatan</Button>
+          <div className="sm:col-span-2">
+            <ScheduleFields rows={schedule} weekly={sister} onChange={rows => update("schedule", rows)} />
           </div>
         </fieldset>
         <fieldset disabled={pending} className="grid min-w-0 gap-3 rounded-lg border border-border p-3 sm:grid-cols-2">
-          <legend className="px-1 text-sm font-semibold">G. Produk atau Luaran</legend>
+          <legend className="px-1 text-sm font-semibold">{sister ? "Luaran yang Dijanjikan" : "G. Produk atau Luaran"}</legend>
           {narrative("outcome", "Target produk atau luaran", "Contohnya modul, produk teknologi tepat guna, publikasi, atau HKI.")}
           {narrative("indicator", "Indikator keberhasilan", "Tulis ukuran capaian untuk masing-masing solusi atau luaran.")}
         </fieldset>
         <fieldset disabled={pending} className="min-w-0 rounded-lg border border-border p-3">
-          <legend className="px-1 text-sm font-semibold">H. Daftar Pustaka</legend>
-          {narrative("references", "Pustaka yang dikutip", "Gunakan nomor menurut urutan pengutipan (gaya Vancouver).")}
+          <legend className="px-1 text-sm font-semibold">{sister ? "F. Daftar Pustaka" : "H. Daftar Pustaka"}</legend>
+          {narrative("references", "Pustaka yang dikutip", sister ? "Gunakan APA style sesuai template Sister School." : "Gunakan nomor menurut urutan pengutipan (gaya Vancouver).")}
         </fieldset>
         <div className="flex flex-wrap gap-2">
           <Button data-action-tone="positive" type="submit" disabled={pending}><Save size={15} aria-hidden="true" /> {pending ? "Menyimpan…" : "Simpan draf"}</Button>

@@ -26,12 +26,19 @@ export interface InstitutionAccess {
   canCommunity: boolean;
   canDocuments: boolean;
   canReports: boolean;
+  canContracts?: boolean;
+  canMonev?: boolean;
   canRead: boolean;
   canAudit: boolean;
   canMasterRead: boolean;
   canVerify?: boolean;
   canReview?: boolean;
   canDecide?: boolean;
+  canApproveFunding?: boolean;
+}
+
+export function canReadRecap(institution: InstitutionAccess) {
+  return institution.active && (institution.canVerify || institution.canDecide || institution.canApproveFunding || institution.canAudit);
 }
 
 export const getWorkspaceSession = cache(async () => {

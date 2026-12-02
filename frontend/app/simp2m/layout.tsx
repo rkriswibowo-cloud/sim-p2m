@@ -1,7 +1,7 @@
 import { BrandCredit } from "@/components/layout/footer";
 import { getSiteBranding } from "@/lib/site-branding";
 import { cookies } from "next/headers";
-import { getWorkspaceSession } from "./session";
+import { canReadRecap, getWorkspaceSession } from "./session";
 import { WorkspaceShell } from "./workspace-shell";
 import { PALETTES, type Palette } from "./workspace-palettes";
 import { WorkspacePreferences } from "./workspace-preferences";
@@ -35,7 +35,10 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
         canCommunity={user?.canCommunity ?? false}
         canDocuments={user?.canDocuments ?? false}
         canReports={user?.canReports ?? false}
+        canRecap={institutions.some(canReadRecap)}
         canSelection={user?.canSelection ?? false}
+        canContracts={institutions.some(item => item.active && item.canContracts)}
+        canMonev={institutions.some(item => item.active && item.canMonev)}
         date={date}
         footer={<BrandCredit />}
       >

@@ -80,30 +80,29 @@ export function CommunityDocumentHeading({ draft, institutionName, heading }: {
     {/* eslint-disable-next-line @next/next/no-img-element */}
     <img src="/images/pkm-logo-uam.png" width={768} height={307} alt="Universitas Anwar Medika" />
     <div>
-      <h2>{heading}<br />PENGABDIAN KEPADA MASYARAKAT</h2>
+      <h2>{heading}{draft.communityTemplate !== "sister_school" && <><br />PENGABDIAN KEPADA MASYARAKAT</>}</h2>
       <p>{institutionName || "Universitas Anwar Medika"}</p>
       <p>TAHUN {academicYear || "[Tahun Akademik]"}</p>
     </div>
   </header>;
 }
 
-const months = Array.from({ length: 8 }, (_, index) => index + 1);
-
-export function CommunitySchedule({ data }: { data: Draft["data"] }) {
+export function CommunitySchedule({ data, weekly = false }: { data: Pick<Draft["data"], "schedule" | "startsOn" | "endsOn">; weekly?: boolean }) {
+  const periods = Array.from({ length: weekly ? 12 : 8 }, (_, index) => index + 1);
   const schedule = data.schedule ?? [];
   return <div className="space-y-2">
     <p className="text-center font-bold">RENCANA JADWAL PELAKSANAAN KEGIATAN</p>
     {(data.startsOn || data.endsOn) && <p>{data.startsOn || "—"} s.d. {data.endsOn || "—"}</p>}
     <table className="w-full table-fixed border-collapse border border-black text-xs">
-      <colgroup><col className="w-[7%]" /><col className="w-[45%]" />{months.map(month => <col className="w-[6%]" key={month} />)}</colgroup>
+      <colgroup><col className="w-[7%]" /><col className="w-[45%]" />{periods.map(month => <col key={month} />)}</colgroup>
       <thead>
         <tr><th rowSpan={2} scope="col" className="border border-black p-1">No.</th><th rowSpan={2} scope="col" className="border border-black p-1">Nama Kegiatan</th>
-          <th colSpan={8} scope="colgroup" className="border border-black p-1">Bulan</th></tr>
-        <tr>{months.map(month => <th key={month} scope="col" className="border border-black p-1">{month}</th>)}</tr>
+          <th colSpan={periods.length} scope="colgroup" className="border border-black p-1">{weekly ? "Minggu" : "Bulan"}</th></tr>
+        <tr>{periods.map(month => <th key={month} scope="col" className="border border-black p-1">{month}</th>)}</tr>
       </thead>
       <tbody>{(schedule.length ? schedule : Array.from({ length: 3 }, () => ({ activity: "", from: 0, to: 0 }))).map((row, index) => <tr key={index}>
         <td className="border border-black p-1 text-center">{index + 1}</td><td className="wrap-anywhere border border-black p-1">{row.activity}</td>
-        {months.map(month => <td key={month} className="border border-black p-1 text-center">{month >= row.from && month <= row.to ? "✓" : ""}</td>)}
+        {periods.map(month => <td key={month} className="border border-black p-1 text-center">{month >= row.from && month <= row.to ? "✓" : ""}</td>)}
       </tr>)}</tbody>
     </table>
   </div>;

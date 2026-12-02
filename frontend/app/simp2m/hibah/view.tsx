@@ -20,13 +20,14 @@ type Period = Choice & {
   code: string; proposalYear: number; projectYear: number; budgetYear: number;
   opensAt: string; closesAt: string;
   reviewStart?: string; reviewEnd?: string; executionStart?: string; progressReportDate?: string; finalReportDate?: string;
+  allowLecturerContracts?: boolean; allowLecturerMonev?: boolean;
   allowDailyJournal?: boolean; allowProgressReport?: boolean; allowFinalReport?: boolean;
   state: "scheduled" | "open" | "closed";
 };
 type Version = {
   id: number; periodId: number; schemeId: number; sourceId: number; version: number;
   scheme: string; source: string; budget: string; quota: number; duration: number;
-  activeLecturer: boolean; requireNuptk?: boolean; minJafung?: string; manual: string; publishedAt: string;
+  activeLecturer: boolean; requireNuptk?: boolean; minJafung?: string; manual: string; communityTemplate?: "general" | "sister_school"; communityReviewRequired?: boolean; publishedAt: string;
 };
 
 const jafungLabels: Record<string, string> = {
@@ -186,7 +187,7 @@ export function GrantPanel() {
       } : {
         schemeId: Number(fields.get("schemeId")), sourceId: Number(fields.get("sourceId")),
         budget: fields.get("budget"), quota: Number(fields.get("quota")), duration: Number(fields.get("duration")),
-        activeLecturer: fields.has("activeLecturer"), requireNuptk: fields.has("requireNuptk"), minJafung: fields.get("minJafung"), manual: fields.get("manual"),
+        activeLecturer: fields.has("activeLecturer"), requireNuptk: fields.has("requireNuptk"), minJafung: fields.get("minJafung"), manual: fields.get("manual"), communityTemplate: fields.get("communityTemplate") ?? undefined, communityReviewRequired: fields.has("communityReviewRequired"),
       };
       const path = kind === "period"
         ? "/periods" + (editingPeriod ? `/${editingPeriod.id}` : "")
@@ -234,6 +235,20 @@ export function GrantPanel() {
     } finally {
       setPending(false);
     }
+  }
+
+  async function toggleProjectAccess(item: Period, key: "allowLecturerContracts" | "allowLecturerMonev", checked: boolean) {
+    setPending(true);
+    setError("");
+    try {
+      await api(`${endpoint}/periods/${item.id}/project-access`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [key]: checked }),
+      });
+      setRevision(value => value + 1);
+      toast.success("Akses menu dosen diperbarui.", workspaceToastOptions);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally { setPending(false); }
   }
 
   async function toggleReporting(item: Period, key: "allowDailyJournal" | "allowProgressReport" | "allowFinalReport") {
@@ -390,6 +405,19 @@ export function GrantPanel() {
             {overview?.canManage && !create && <Button data-action-tone="edit" size="sm" variant="outline" disabled={pending} onClick={() => {setRevisionForm(undefined);setEditingPeriod(selected);setCreate(true);}}><Pencil size={15} aria-hidden="true" /> Edit periode</Button>}
             {overview?.canManage && selected.state !== "closed" && !revisionForm && <Button data-action-tone="positive" size="sm" variant="outline" disabled={pending} onClick={() => {setCreate(false);setRevisionForm({});}}><Plus size={15} aria-hidden="true" /> Tambah skema</Button>}
           </div>
+          {overview?.canManage && program === "research" && <fieldset className="space-y-2 rounded-md border border-border p-3 text-sm">
+            <legend className="px-1 font-semibold">Akses menu dosen</legend>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" checked={!!selected.allowLecturerContracts} disabled={pending}
+                onChange={event => void toggleProjectAccess(selected, "allowLecturerContracts", event.target.checked)} />
+              <span>Buka akses Kontrak &amp; Pendanaan <span className="block text-xs text-muted-foreground">Untuk dosen dengan usulan yang sudah ditetapkan didanai.</span></span>
+            </label>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" checked={!!selected.allowLecturerMonev} disabled={pending}
+                onChange={event => void toggleProjectAccess(selected, "allowLecturerMonev", event.target.checked)} />
+              <span>Buka akses Monitoring &amp; Luaran <span className="block text-xs text-muted-foreground">Untuk dosen dengan usulan didanai dan kontrak aktif.</span></span>
+            </label>
+          </fieldset>}
           {overview?.canManage && (
             <div className="mt-2 rounded-md border border-border bg-background p-2.5">
               <p className="mb-2 text-xs font-semibold">Aktivasi Menu Pelaporan Dosen (Admin / Superadmin)</p>
@@ -437,6 +465,18 @@ export function GrantPanel() {
                 <option value="">Pilih sumber dana</option>{options.sources.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
               </select>
             </div>
+            {program === "community" && <div className="min-w-0">
+              <label htmlFor="communityTemplate" className="mb-1 block">Format dokumen</label>
+              <select id="communityTemplate" name="communityTemplate" className="w-full" defaultValue={previous?.communityTemplate ?? "general"} disabled={!!previous}>
+                <option value="general">Pengabdian Masyarakat</option>
+                <option value="sister_school">Sister School</option>
+              </select>
+              {previous && <p className="mt-1 text-xs text-muted-foreground">Untuk mengganti format atau aturan review, gunakan Tambah skema dan pilih skema yang sama untuk menerbitkan versi baru.</p>}
+            </div>}
+            {program === "community" && <label className="flex items-center gap-2">
+              <input type="checkbox" name="communityReviewRequired" defaultChecked={previous?.communityReviewRequired} disabled={!!previous} />
+              Wajib review substansi PkM
+            </label>}
             <Input label="Pagu anggaran skema (rupiah)" name="budget" inputMode="numeric" pattern="[0-9]+" defaultValue={previous?.budget} required maxLength={19} />
             <Input label="Kuota kegiatan" name="quota" type="number" min={1} max={1000000} defaultValue={previous?.quota} required />
             <Input label="Durasi kegiatan (bulan)" name="duration" type="number" min={1} max={120} defaultValue={previous?.duration} required />
@@ -463,6 +503,7 @@ export function GrantPanel() {
           <CardHeader><CardTitle>{item.scheme}</CardTitle></CardHeader>
           <CardContent className="space-y-2">
             <p className="text-sm">{item.source}</p>
+            {program === "community" && <p className="text-sm">Format {item.communityTemplate === "sister_school" ? "Sister School" : "Pengabdian Masyarakat"} · Review {item.communityReviewRequired ? "aktif" : "nonaktif"}</p>}
             <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
               <div><dt className="text-muted-foreground">Pagu</dt><dd className="break-words font-medium">{rupiah.format(BigInt(item.budget))}</dd></div>
               <div><dt className="text-muted-foreground">Kuota</dt><dd>{item.quota}</dd></div>

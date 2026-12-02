@@ -27,7 +27,10 @@ interface ShellProps {
   canCommunity: boolean;
   canDocuments: boolean;
   canReports: boolean;
+  canRecap: boolean;
   canSelection: boolean;
+  canContracts: boolean;
+  canMonev: boolean;
   date: string;
   footer: React.ReactNode;
   children: React.ReactNode;
@@ -40,7 +43,7 @@ const masterGroups: { label: string; icon: LucideIcon; kinds: [string, string, L
   { label: "Riset dan pendanaan", icon: FlaskConical, kinds: [["Sumber dana", "funding-sources", Wallet], ["Kelompok skema", "scheme-groups", Layers3], ["Skema", "schemes", ClipboardList], ["Bidang riset", "research-fields", FlaskConical], ["Kategori RAB", "budget-categories", Wallet], ["Tahun target luaran", "output-target-years", CalendarDays]] },
 ];
 
-function Navigation({ system, canAccess, canAudit, canMaster, canGrant, canResearch, canCommunity, canDocuments, canReports, canSelection, branding, compact, close }: Omit<ShellProps, "name" | "institution" | "date" | "footer" | "children"> & { compact?: boolean; close?: () => void }) {
+function Navigation({ system, canAccess, canAudit, canMaster, canGrant, canResearch, canCommunity, canDocuments, canReports, canRecap, canSelection, canContracts, canMonev, branding, compact, close }: Omit<ShellProps, "name" | "institution" | "date" | "footer" | "children"> & { compact?: boolean; close?: () => void }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const [query, setQuery] = useState("");
@@ -77,10 +80,11 @@ function Navigation({ system, canAccess, canAudit, canMaster, canGrant, canResea
   if (canGrant) core.push({ label: "Hibah", href: "/simp2m/hibah", icon: Wallet });
   if (canResearch && !groupLecturerModules) core.push(research);
   if (canSelection) core.push({ label: "Seleksi & Review", href: "/simp2m/seleksi", icon: ShieldCheck });
-  if (canResearch || canSelection) core.push({ label: "Kontrak & Pendanaan", href: "/simp2m/pendanaan", icon: BriefcaseBusiness });
-  if (canResearch || canSelection || canReports) core.push({ label: "Monitoring & Luaran", href: "/simp2m/monev", icon: CalendarDays });
+  if (canContracts) core.push({ label: "Kontrak & Pendanaan", href: "/simp2m/pendanaan", icon: BriefcaseBusiness });
+  if (canMonev) core.push({ label: "Monitoring & Luaran", href: "/simp2m/monev", icon: CalendarDays });
   if (canCommunity && !groupLecturerModules) core.push(community);
   if (canDocuments) reference.push({ label: "Dokumen", href: "/simp2m/dokumen", icon: FileText });
+  if (canRecap) reference.push({ label: "Rekap Pengajuan", href: "/simp2m/rekap-pengajuan", icon: ClipboardList });
   if (canReports) reference.push({ label: "Laporan", href: "/simp2m/laporan", icon: ClipboardList });
   if (canSelection || canAudit || canGrant || system) reference.push({ label: "Analitik & Ekspor", href: "/simp2m/analitik", icon: ClipboardList });
   if (canMaster) master.push({ label: "Daftar master data", href: "/simp2m/master-data", icon: Database });

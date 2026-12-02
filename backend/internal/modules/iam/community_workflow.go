@@ -28,12 +28,13 @@ func (s service) submitCommunity(c *gin.Context, a actor) {
 		return
 	}
 	s.change(c, a, "community.proposal.submit", func(ctx context.Context, tx *sql.Tx) (int64, error) {
-		if err := lockCommunity(ctx, tx, a, id, input.Revision); err != nil {
+		revising, err := lockCommunityEditable(ctx, tx, a, id, input.Revision)
+		if err != nil {
 			return 0, err
 		}
 		var version, period sql.NullInt64
 		var raw []byte
-		err := tx.QueryRowContext(ctx, `SELECT d.grant_version_id,v.period_id,d.payload
+		err = tx.QueryRowContext(ctx, `SELECT d.grant_version_id,v.period_id,d.payload
  FROM community_proposals d LEFT JOIN grant_scheme_versions v ON v.institution_id=d.institution_id AND v.id=d.grant_version_id
  WHERE d.id=?`, id).Scan(&version, &period, &raw)
 		if err != nil {
@@ -46,12 +47,13 @@ func (s service) submitCommunity(c *gin.Context, a actor) {
 		if err != nil {
 			return 0, err
 		}
-		if !grant.open || !grant.current {
+		if !revising && (!grant.open || !grant.current) {
 			return 0, unavailableGrant
 		}
 		var validProgram bool
-		err = tx.QueryRowContext(ctx, `SELECT p.program='community' AND s.program='community' AND s.is_active`+
-			communityGrantJoins+` WHERE v.institution_id=? AND v.id=?`, a.tenant, version.Int64).Scan(&validProgram)
+		var template string
+		err = tx.QueryRowContext(ctx, `SELECT p.program='community' AND s.program='community' AND s.is_active,v.community_template`+
+			communityGrantJoins+` WHERE v.institution_id=? AND v.id=?`, a.tenant, version.Int64).Scan(&validProgram, &template)
 		if err != nil {
 			return 0, err
 		}
@@ -68,6 +70,14 @@ func (s service) submitCommunity(c *gin.Context, a actor) {
 		} {
 			if strings.TrimSpace(field.value) == "" {
 				return 0, fmt.Errorf("%w: lengkapi %s sebelum mengajukan usulan", invalidProposal, field.label)
+			}
+		}
+		if template == communitySisterSchool {
+			if data.PartnerRepresentative == "" || data.PartnerIdentifier == "" {
+				return 0, fmt.Errorf("%w: lengkapi nama dan identitas penandatangan sekolah mitra", invalidProposal)
+			}
+			if strings.TrimSpace(data.Technology) == "" {
+				return 0, fmt.Errorf("%w: lengkapi gambaran IPTEKS untuk Sister School", invalidProposal)
 			}
 		}
 		if len(data.Schedule) == 0 {
@@ -97,14 +107,15 @@ func (s service) submitCommunity(c *gin.Context, a actor) {
 		var count int
 		err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM community_proposals d
  JOIN grant_scheme_versions v ON v.institution_id=d.institution_id AND v.id=d.grant_version_id
- WHERE d.institution_id=? AND v.period_id=? AND v.scheme_id=? AND d.submitted_at IS NOT NULL AND d.is_active`, a.tenant, period.Int64, grant.scheme).Scan(&count)
+ WHERE d.institution_id=? AND v.period_id=? AND v.scheme_id=? AND d.submitted_at IS NOT NULL AND d.is_active AND d.id<>?`, a.tenant, period.Int64, grant.scheme, id).Scan(&count)
 		if err != nil {
 			return 0, err
 		}
-		if count >= grant.quota {
+		if !revising && count >= grant.quota {
 			return 0, quotaFull
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE community_proposals SET submitted_at=UTC_TIMESTAMP(6),revision=revision+1 WHERE id=?", id)
+		_, err = tx.ExecContext(ctx, `UPDATE community_proposals SET funding_required_for_reporting=IF(submitted_at IS NULL,TRUE,funding_required_for_reporting),
+ submitted_at=COALESCE(submitted_at,UTC_TIMESTAMP(6)),selection_status='submitted',selection_note='',revision=revision+1 WHERE id=?`, id)
 		return id, err
 	})
 }
@@ -114,7 +125,8 @@ type communityReportQuery interface {
 }
 
 func communityReportingAccess(ctx context.Context, db communityReportQuery, a actor, id int64, lock bool) (journal, final bool, err error) {
-	query := `SELECT p.allow_daily_journal,p.allow_final_report
+	query := `SELECT p.allow_daily_journal AND (NOT d.funding_required_for_reporting OR d.funding_decision='funded'),
+ p.allow_final_report AND (NOT d.funding_required_for_reporting OR d.funding_decision='funded')
  FROM community_proposals d JOIN grant_scheme_versions v ON v.institution_id=d.institution_id AND v.id=d.grant_version_id
  JOIN grant_periods p ON p.institution_id=v.institution_id AND p.id=v.period_id
  WHERE d.institution_id=? AND d.owner_user_id=? AND d.id=? AND d.is_active AND d.submitted_at IS NOT NULL`
@@ -314,22 +326,23 @@ func communityUpdated(result sql.Result, err error, id int64) (int64, error) {
 }
 
 type communityFinalData struct {
-	Introduction *string `json:"introduction,omitempty"`
-	Priorities   *string `json:"priorities,omitempty"`
-	Solution     *string `json:"solution,omitempty"`
-	Technology   *string `json:"technology,omitempty"`
-	Execution    string  `json:"execution"`
-	Results      string  `json:"results"`
-	Conclusion   string  `json:"conclusion"`
-	Outputs      string  `json:"outputs"`
-	References   string  `json:"references"`
-	Summary      string  `json:"summary"`
-	Budget       string  `json:"budget"`
-	Map          *string `json:"map,omitempty"`
-	Poster       string  `json:"poster"`
-	Permit       string  `json:"permit"`
-	Photos       string  `json:"photos"`
-	Satisfaction string  `json:"satisfaction"`
+	Schedule     *[]communitySchedule `json:"schedule,omitempty"`
+	Introduction *string              `json:"introduction,omitempty"`
+	Priorities   *string              `json:"priorities,omitempty"`
+	Solution     *string              `json:"solution,omitempty"`
+	Technology   *string              `json:"technology,omitempty"`
+	Execution    string               `json:"execution"`
+	Results      string               `json:"results"`
+	Conclusion   string               `json:"conclusion"`
+	Outputs      string               `json:"outputs"`
+	References   string               `json:"references"`
+	Summary      string               `json:"summary"`
+	Budget       string               `json:"budget"`
+	Map          *string              `json:"map,omitempty"`
+	Poster       string               `json:"poster"`
+	Permit       string               `json:"permit"`
+	Photos       string               `json:"photos"`
+	Satisfaction string               `json:"satisfaction"`
 }
 
 type communityFinalInput struct {
@@ -405,6 +418,35 @@ func (s service) saveCommunityFinal(c *gin.Context, a actor) {
 		if !allow {
 			return 0, fmt.Errorf("%w: laporan akhir belum diaktifkan untuk periode ini", invalidProposal)
 		}
+		var template string
+		if err := tx.QueryRowContext(ctx, `SELECT v.community_template FROM community_proposals d
+ JOIN grant_scheme_versions v ON v.institution_id=d.institution_id AND v.id=d.grant_version_id
+ WHERE d.institution_id=? AND d.id=?`, a.tenant, id).Scan(&template); err != nil {
+			return 0, err
+		}
+		if template == communitySisterSchool {
+			if data.Schedule != nil {
+				if err := validateCommunitySchedule(*data.Schedule, 8, "bulan"); err != nil {
+					return 0, err
+				}
+			}
+			for _, section := range []struct {
+				label, value string
+				limit        int
+			}{
+				{"Pendahuluan", finalNarrative(data.Introduction), 1000},
+				{"Permasalahan prioritas", finalNarrative(data.Priorities), 500},
+				{"Solusi", finalNarrative(data.Solution), 1500},
+				{"Metode", data.Execution, 1500},
+				{"Gambaran IPTEKS", finalNarrative(data.Technology), 500},
+				{"Kesimpulan", data.Conclusion, 500},
+			} {
+				if len(strings.Fields(section.value)) > section.limit {
+					return 0, fmt.Errorf("%w: %s maksimal %d kata", invalidProposal, section.label, section.limit)
+				}
+			}
+		}
+
 		var current int
 		err = tx.QueryRowContext(ctx, "SELECT revision FROM community_final_reports WHERE proposal_id=?", id).Scan(&current)
 		if errors.Is(err, sql.ErrNoRows) && input.Revision == 0 {
@@ -420,4 +462,11 @@ func (s service) saveCommunityFinal(c *gin.Context, a actor) {
 		result, err := tx.ExecContext(ctx, "UPDATE community_final_reports SET payload=?,revision=revision+1 WHERE proposal_id=? AND revision=?", string(raw), id, current)
 		return communityUpdated(result, err, id)
 	})
+}
+
+func finalNarrative(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }

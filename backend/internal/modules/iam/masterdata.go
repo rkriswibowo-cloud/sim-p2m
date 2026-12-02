@@ -43,19 +43,22 @@ var datasets = map[string]dataset{
 }
 
 type masterRecord struct {
-	ID             int64  `json:"id"`
-	Code           string `json:"code"`
-	Name           string `json:"name"`
-	Active         bool   `json:"active"`
-	ParentID       *int64 `json:"parentId"`
-	ParentName     string `json:"parentName"`
-	Email          string `json:"email"`
-	Phone          string `json:"phone,omitempty"`
-	NUPTK          string `json:"nuptk,omitempty"`
-	Jafung         string `json:"jafung,omitempty"`
-	Program        string `json:"program,omitempty"`
-	Position       string `json:"position,omitempty"`
-	SignatureTitle string `json:"signatureTitle,omitempty"`
+	UserID              *int64 `json:"userId,omitempty"`
+	LoginEmail          string `json:"loginEmail,omitempty"`
+	ReviewerLoginStatus string `json:"reviewerLoginStatus,omitempty"`
+	ID                  int64  `json:"id"`
+	Code                string `json:"code"`
+	Name                string `json:"name"`
+	Active              bool   `json:"active"`
+	ParentID            *int64 `json:"parentId"`
+	ParentName          string `json:"parentName"`
+	Email               string `json:"email"`
+	Phone               string `json:"phone,omitempty"`
+	NUPTK               string `json:"nuptk,omitempty"`
+	Jafung              string `json:"jafung,omitempty"`
+	Program             string `json:"program,omitempty"`
+	Position            string `json:"position,omitempty"`
+	SignatureTitle      string `json:"signatureTitle,omitempty"`
 }
 
 func (s service) listMaster(c *gin.Context, a actor) {
@@ -105,8 +108,18 @@ func (s service) listMaster(c *gin.Context, a actor) {
 	if d.table == "lecturers" {
 		nuptkCol, jafungCol = "m.nuptk", "m.jafung"
 	}
+	userID, loginEmail, loginStatus := "NULL", "''", "''"
+	if d.table == "reviewers" {
+		userID, loginEmail = "m.user_id", "COALESCE(u.email,'')"
+		join += " LEFT JOIN users u ON u.id=m.user_id LEFT JOIN memberships lm ON lm.user_id=m.user_id AND lm.institution_id=m.institution_id"
+		loginStatus = `CASE WHEN m.user_id IS NULL THEN 'unlinked'
+ WHEN NOT m.is_active OR NOT COALESCE(u.is_active,FALSE) OR NOT COALESCE(lm.is_active,FALSE) THEN 'inactive'
+ WHEN u.password_hash LIKE 'lecturer-pending:%' THEN 'password_required'
+ WHEN EXISTS(SELECT 1 FROM effective_membership_permissions p WHERE p.institution_id=m.institution_id AND p.user_id=m.user_id AND p.permission_code='research.review') THEN 'ready'
+ ELSE 'no_permission' END`
+	}
 	args := []any{a.tenant, after}
-	query := fmt.Sprintf("SELECT m.id,m.code,m.name,m.is_active,%s,%s,%s,%s,%s,%s,%s,%s,%s FROM %s m%s WHERE m.institution_id=? AND m.id>?", parentID, parentName, email, phoneCol, programCol, posCol, nuptkCol, jafungCol, titleCol, d.table, join)
+	query := fmt.Sprintf("SELECT m.id,m.code,m.name,m.is_active,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s FROM %s m%s WHERE m.institution_id=? AND m.id>?", parentID, parentName, email, phoneCol, programCol, posCol, nuptkCol, jafungCol, titleCol, userID, loginEmail, loginStatus, d.table, join)
 	if status != "" {
 		query += " AND m.is_active=?"
 		args = append(args, status == "active")
@@ -125,7 +138,7 @@ func (s service) listMaster(c *gin.Context, a actor) {
 	items := []masterRecord{}
 	for rows.Next() {
 		var item masterRecord
-		if err := rows.Scan(&item.ID, &item.Code, &item.Name, &item.Active, &item.ParentID, &item.ParentName, &item.Email, &item.Phone, &item.Program, &item.Position, &item.NUPTK, &item.Jafung, &item.SignatureTitle); err != nil {
+		if err := rows.Scan(&item.ID, &item.Code, &item.Name, &item.Active, &item.ParentID, &item.ParentName, &item.Email, &item.Phone, &item.Program, &item.Position, &item.NUPTK, &item.Jafung, &item.SignatureTitle, &item.UserID, &item.LoginEmail, &item.ReviewerLoginStatus); err != nil {
 			c.Status(503)
 			return
 		}

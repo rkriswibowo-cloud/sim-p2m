@@ -37,11 +37,11 @@ const rowDefinitions: Record<ListKey, { title: string; columns: Column[] }> = {
 };
 const formatMoney = new Intl.NumberFormat("id-ID", {style:"currency",currency:"IDR", maximumFractionDigits:0});
 
-export function ProposalFields({ step, data, options, title, field, budget, consents, disabled, onTitle, onField, onData, teamHint, communityTeam = false }: {
+export function ProposalFields({ step, data, options, title, field, budget, consents, disabled, onTitle, onField, onData, teamHint, communityTeam = false, maxTeam = 3 }: {
   step:number; data:ProposalData; options:OptionLists; title:string; field:number|null; budget:string; consents?:MemberConsent[];
   disabled:boolean; onTitle:(value:string)=>void; onField:(value:number|null)=>void; onData:(value:ProposalData)=>void;
   teamHint?: string;
-  communityTeam?: boolean;
+  communityTeam?: boolean; maxTeam?: number;
 }) {
   function text(key:TextKey, label:string, type="text") {
     return <Input key={key} label={label} id={key} type={type} value={data[key] ?? ""} disabled={disabled}
@@ -156,7 +156,7 @@ export function ProposalFields({ step, data, options, title, field, budget, cons
         })()}
       </div>)}
       </div>
-      {!disabled && !(key==="team" && items.length>=3) && <Button data-action-tone="positive" type="button" variant="outline" size="sm" onClick={()=>onData({...data,[key]:[...items,{}]})}><Plus size={15} aria-hidden="true" /> Tambah {definition.title.toLowerCase()}</Button>}
+      {!disabled && !(key==="team" && items.length>=maxTeam) && <Button data-action-tone="positive" type="button" variant="outline" size="sm" onClick={()=>onData({...data,[key]:[...items,{}]})}><Plus size={15} aria-hidden="true" /> Tambah {definition.title.toLowerCase()}</Button>}
     </fieldset>;
   }
 

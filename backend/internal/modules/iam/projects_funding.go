@@ -126,7 +126,7 @@ func (s service) listProjects(c *gin.Context, a actor) {
 	filterOwner := ""
 	args := []any{a.tenant}
 	if !isManager {
-		filterOwner = " AND p.owner_user_id=?"
+		filterOwner = " AND p.owner_user_id=? AND " + lecturerContractAccess
 		args = append(args, a.ID)
 	}
 
@@ -204,25 +204,28 @@ func (s service) listProjects(c *gin.Context, a actor) {
 	}
 
 	ready := []fundedReadyProposal{}
-	if canDecide {
-		rRows, err := s.db.QueryContext(ctx, `SELECT p.id, p.title, u.display_name, v.scheme_name, g.name,
- CAST(COALESCE(p.approved_budget_idr, p.budget_idr) AS CHAR)
- FROM research_proposals p
- JOIN users u ON u.id=p.owner_user_id
- JOIN grant_scheme_versions v ON v.institution_id=p.institution_id AND v.id=p.grant_version_id
- JOIN grant_periods g ON g.institution_id=v.institution_id AND g.id=v.period_id
+	rRows, err := s.db.QueryContext(ctx, `SELECT p.id,p.title,u.display_name,v.scheme_name,g.name,
+ CAST(COALESCE(p.approved_budget_idr,p.budget_idr) AS CHAR)
+ FROM research_proposals p JOIN users u ON u.id=p.owner_user_id`+projectGrantJoin+`
  LEFT JOIN research_projects pr ON pr.institution_id=p.institution_id AND pr.proposal_id=p.id
- WHERE p.institution_id=? AND p.funding_decision='funded' AND pr.id IS NULL
- ORDER BY p.id DESC`, a.tenant)
-		if err == nil {
-			defer rRows.Close()
-			for rRows.Next() {
-				var fr fundedReadyProposal
-				if rRows.Scan(&fr.ProposalID, &fr.Title, &fr.Owner, &fr.Scheme, &fr.Period, &fr.ApprovedBudget) == nil {
-					ready = append(ready, fr)
-				}
-			}
+ WHERE p.institution_id=? AND p.status='submitted' AND p.funding_decision='funded' AND pr.id IS NULL`+filterOwner+
+		" ORDER BY p.id DESC LIMIT 200", args...)
+	if err != nil {
+		c.Status(503)
+		return
+	}
+	defer rRows.Close()
+	for rRows.Next() {
+		var item fundedReadyProposal
+		if err := rRows.Scan(&item.ProposalID, &item.Title, &item.Owner, &item.Scheme, &item.Period, &item.ApprovedBudget); err != nil {
+			c.Status(503)
+			return
 		}
+		ready = append(ready, item)
+	}
+	if rRows.Err() != nil {
+		c.Status(503)
+		return
 	}
 
 	c.JSON(200, gin.H{"projects": projects, "readyProposals": ready, "canDecide": canDecide, "canVerify": canVerify})
@@ -445,13 +448,16 @@ func (s service) downloadDisbursementProof(c *gin.Context, a actor) {
 	canVerify, canDecide := s.canManageFunding(ctx, a)
 
 	var ownerID int64
+	var lecturerAllowed bool
 	var mimeType string
 	var content []byte
-	err := s.db.QueryRowContext(ctx, `SELECT p.owner_user_id, d.proof_mime, d.proof_content
+	err := s.db.QueryRowContext(ctx, `SELECT p.owner_user_id,(`+lecturerContractAccess+`), d.proof_mime, d.proof_content
  FROM project_disbursements d
  JOIN research_projects pr ON pr.institution_id=d.institution_id AND pr.id=d.project_id
  JOIN research_proposals p ON p.institution_id=pr.institution_id AND p.id=pr.proposal_id
- WHERE d.institution_id=? AND d.id=?`, a.tenant, disbID).Scan(&ownerID, &mimeType, &content)
+ JOIN grant_scheme_versions v ON v.institution_id=p.institution_id AND v.id=p.grant_version_id
+ JOIN grant_periods g ON g.institution_id=v.institution_id AND g.id=v.period_id
+ WHERE d.institution_id=? AND d.id=?`, a.tenant, disbID).Scan(&ownerID, &lecturerAllowed, &mimeType, &content)
 	if errors.Is(err, sql.ErrNoRows) || len(content) == 0 {
 		c.Status(404)
 		return
@@ -460,7 +466,7 @@ func (s service) downloadDisbursementProof(c *gin.Context, a actor) {
 		c.Status(503)
 		return
 	}
-	if !canVerify && !canDecide && ownerID != a.ID {
+	if !canVerify && !canDecide && (ownerID != a.ID || !lecturerAllowed) {
 		c.Status(403)
 		return
 	}
@@ -478,15 +484,17 @@ func (s service) exportContractDocx(c *gin.Context, a actor) {
 	canVerify, canDecide := s.canManageFunding(ctx, a)
 
 	var ownerID int64
+	var lecturerAllowed bool
 	var instName, title, ownerName, schemeName, contractNo, contractDate, approvedBudget string
-	err := s.db.QueryRowContext(ctx, `SELECT p.owner_user_id, i.name, p.title, u.display_name, v.scheme_name,
+	err := s.db.QueryRowContext(ctx, `SELECT p.owner_user_id,(`+lecturerContractAccess+`), i.name, p.title, u.display_name, v.scheme_name,
  pr.contract_number, DATE_FORMAT(pr.contract_date,'%d-%m-%Y'), CAST(pr.approved_budget_idr AS CHAR)
  FROM research_projects pr
  JOIN institutions i ON i.id=pr.institution_id
  JOIN research_proposals p ON p.institution_id=pr.institution_id AND p.id=pr.proposal_id
  JOIN users u ON u.id=p.owner_user_id
  JOIN grant_scheme_versions v ON v.institution_id=p.institution_id AND v.id=p.grant_version_id
- WHERE pr.institution_id=? AND pr.id=?`, a.tenant, projID).Scan(&ownerID, &instName, &title, &ownerName, &schemeName, &contractNo, &contractDate, &approvedBudget)
+ JOIN grant_periods g ON g.institution_id=v.institution_id AND g.id=v.period_id
+ WHERE pr.institution_id=? AND pr.id=?`, a.tenant, projID).Scan(&ownerID, &lecturerAllowed, &instName, &title, &ownerName, &schemeName, &contractNo, &contractDate, &approvedBudget)
 	if errors.Is(err, sql.ErrNoRows) {
 		c.Status(404)
 		return
@@ -495,7 +503,7 @@ func (s service) exportContractDocx(c *gin.Context, a actor) {
 		c.Status(503)
 		return
 	}
-	if !canVerify && !canDecide && ownerID != a.ID {
+	if !canVerify && !canDecide && (ownerID != a.ID || !lecturerAllowed) {
 		c.Status(403)
 		return
 	}

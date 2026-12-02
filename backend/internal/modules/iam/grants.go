@@ -19,42 +19,51 @@ const grantManage = "grants.manage"
 var publishedPeriod = errors.New("grant period already published")
 
 type grantPeriod struct {
-	Program             string    `json:"program"`
-	ID                  int64     `json:"id"`
-	Code                string    `json:"code"`
-	Name                string    `json:"name"`
-	ProposalYear        int       `json:"proposalYear"`
-	ProjectYear         int       `json:"projectYear"`
-	BudgetYear          int       `json:"budgetYear"`
-	OpensAt             time.Time `json:"opensAt"`
-	ClosesAt            time.Time `json:"closesAt"`
-	ReviewStart         string    `json:"reviewStart"`
-	ReviewEnd           string    `json:"reviewEnd"`
-	ExecutionStart      string    `json:"executionStart"`
-	ProgressReportDate  string    `json:"progressReportDate"`
-	FinalReportDate     string    `json:"finalReportDate"`
-	AllowDailyJournal   bool      `json:"allowDailyJournal"`
-	AllowProgressReport bool      `json:"allowProgressReport"`
-	AllowFinalReport    bool      `json:"allowFinalReport"`
-	State               string    `json:"state"`
+	AllowLecturerContracts bool      `json:"allowLecturerContracts"`
+	AllowLecturerMonev     bool      `json:"allowLecturerMonev"`
+	Program                string    `json:"program"`
+	ID                     int64     `json:"id"`
+	Code                   string    `json:"code"`
+	Name                   string    `json:"name"`
+	ProposalYear           int       `json:"proposalYear"`
+	ProjectYear            int       `json:"projectYear"`
+	BudgetYear             int       `json:"budgetYear"`
+	OpensAt                time.Time `json:"opensAt"`
+	ClosesAt               time.Time `json:"closesAt"`
+	ReviewStart            string    `json:"reviewStart"`
+	ReviewEnd              string    `json:"reviewEnd"`
+	ExecutionStart         string    `json:"executionStart"`
+	ProgressReportDate     string    `json:"progressReportDate"`
+	FinalReportDate        string    `json:"finalReportDate"`
+	AllowDailyJournal      bool      `json:"allowDailyJournal"`
+	AllowProgressReport    bool      `json:"allowProgressReport"`
+	AllowFinalReport       bool      `json:"allowFinalReport"`
+	State                  string    `json:"state"`
 }
 
+const (
+	communityGeneral      = "general"
+	communitySisterSchool = "sister_school"
+)
+
 type grantVersion struct {
-	ID             int64     `json:"id"`
-	PeriodID       int64     `json:"periodId"`
-	SchemeID       int64     `json:"schemeId"`
-	SourceID       int64     `json:"sourceId"`
-	Version        int       `json:"version"`
-	Scheme         string    `json:"scheme"`
-	Source         string    `json:"source"`
-	Budget         string    `json:"budget"`
-	Quota          int       `json:"quota"`
-	Duration       int       `json:"duration"`
-	ActiveLecturer bool      `json:"activeLecturer"`
-	RequireNUPTK   bool      `json:"requireNuptk"`
-	MinJafung      string    `json:"minJafung"`
-	Manual         string    `json:"manual"`
-	PublishedAt    time.Time `json:"publishedAt"`
+	CommunityReviewRequired bool      `json:"communityReviewRequired"`
+	CommunityTemplate       string    `json:"communityTemplate"`
+	ID                      int64     `json:"id"`
+	PeriodID                int64     `json:"periodId"`
+	SchemeID                int64     `json:"schemeId"`
+	SourceID                int64     `json:"sourceId"`
+	Version                 int       `json:"version"`
+	Scheme                  string    `json:"scheme"`
+	Source                  string    `json:"source"`
+	Budget                  string    `json:"budget"`
+	Quota                   int       `json:"quota"`
+	Duration                int       `json:"duration"`
+	ActiveLecturer          bool      `json:"activeLecturer"`
+	RequireNUPTK            bool      `json:"requireNuptk"`
+	MinJafung               string    `json:"minJafung"`
+	Manual                  string    `json:"manual"`
+	PublishedAt             time.Time `json:"publishedAt"`
 }
 
 func (s service) mayManageGrants(ctx context.Context, a actor) bool {
@@ -133,7 +142,7 @@ func (s service) grantTimeline(c *gin.Context, a actor) {
   COALESCE(DATE_FORMAT(execution_start,'%Y-%m-%d'),''),
   COALESCE(DATE_FORMAT(progress_report_date,'%Y-%m-%d'),''),
   COALESCE(DATE_FORMAT(final_report_date,'%Y-%m-%d'),''),
-  allow_daily_journal, allow_progress_report, allow_final_report,
+  allow_daily_journal, allow_progress_report, allow_final_report,allow_lecturer_contracts,allow_lecturer_monev,
   CASE WHEN UTC_TIMESTAMP()<opens_at THEN 'scheduled' WHEN UTC_TIMESTAMP()>=closes_at THEN 'closed' ELSE 'open' END
   FROM grant_periods WHERE institution_id=? AND program=?
   ORDER BY (UTC_TIMESTAMP() BETWEEN opens_at AND closes_at) DESC, opens_at DESC, id DESC LIMIT 5`, a.tenant, program)
@@ -147,7 +156,7 @@ func (s service) grantTimeline(c *gin.Context, a actor) {
 		var row grantPeriod
 		if err := rows.Scan(&row.ID, &row.Code, &row.Name, &row.ProposalYear, &row.ProjectYear, &row.BudgetYear, &row.OpensAt, &row.ClosesAt,
 			&row.ReviewStart, &row.ReviewEnd, &row.ExecutionStart, &row.ProgressReportDate, &row.FinalReportDate,
-			&row.AllowDailyJournal, &row.AllowProgressReport, &row.AllowFinalReport, &row.State); err != nil {
+			&row.AllowDailyJournal, &row.AllowProgressReport, &row.AllowFinalReport, &row.AllowLecturerContracts, &row.AllowLecturerMonev, &row.State); err != nil {
 			c.Status(503)
 			return
 		}
@@ -167,7 +176,7 @@ func (s service) grantPeriods(ctx context.Context, tenant int64, all bool, progr
   COALESCE(DATE_FORMAT(execution_start,'%Y-%m-%d'),''),
   COALESCE(DATE_FORMAT(progress_report_date,'%Y-%m-%d'),''),
   COALESCE(DATE_FORMAT(final_report_date,'%Y-%m-%d'),''),
-  allow_daily_journal, allow_progress_report, allow_final_report,
+  allow_daily_journal, allow_progress_report, allow_final_report,allow_lecturer_contracts,allow_lecturer_monev,
   CASE WHEN UTC_TIMESTAMP()<opens_at THEN 'scheduled' WHEN UTC_TIMESTAMP()>=closes_at THEN 'closed' ELSE 'open' END
   FROM grant_periods WHERE institution_id=? AND (?='' OR program=?) AND (? OR (opens_at<=UTC_TIMESTAMP() AND closes_at>UTC_TIMESTAMP()
    AND EXISTS (SELECT 1 FROM grant_scheme_versions v WHERE v.institution_id=grant_periods.institution_id AND v.period_id=grant_periods.id)))
@@ -181,7 +190,7 @@ func (s service) grantPeriods(ctx context.Context, tenant int64, all bool, progr
 		var row grantPeriod
 		if err := rows.Scan(&row.ID, &row.Code, &row.Name, &row.ProposalYear, &row.ProjectYear, &row.BudgetYear, &row.OpensAt, &row.ClosesAt, &row.Program,
 			&row.ReviewStart, &row.ReviewEnd, &row.ExecutionStart, &row.ProgressReportDate, &row.FinalReportDate,
-			&row.AllowDailyJournal, &row.AllowProgressReport, &row.AllowFinalReport, &row.State); err != nil {
+			&row.AllowDailyJournal, &row.AllowProgressReport, &row.AllowFinalReport, &row.AllowLecturerContracts, &row.AllowLecturerMonev, &row.State); err != nil {
 			return nil, err
 		}
 		items = append(items, row)
@@ -191,7 +200,7 @@ func (s service) grantPeriods(ctx context.Context, tenant int64, all bool, progr
 
 func (s service) grantVersions(ctx context.Context, tenant int64, all bool, program string) ([]grantVersion, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT v.id,v.period_id,v.scheme_id,v.funding_source_id,v.version_no,v.scheme_name,v.source_name,
-  CAST(v.budget_idr AS CHAR),v.quota,v.duration_months,v.active_lecturer,v.require_nuptk,v.min_jafung,v.manual_requirements,v.published_at
+  CAST(v.budget_idr AS CHAR),v.quota,v.duration_months,v.active_lecturer,v.require_nuptk,v.min_jafung,v.manual_requirements,v.published_at,v.community_template,v.community_review_required
   FROM grant_scheme_versions v JOIN grant_periods p ON p.id=v.period_id AND p.institution_id=v.institution_id
   WHERE v.institution_id=? AND (?='' OR p.program=?) AND (? OR (p.opens_at<=UTC_TIMESTAMP() AND p.closes_at>UTC_TIMESTAMP()
    AND v.version_no=(SELECT MAX(x.version_no) FROM grant_scheme_versions x WHERE x.institution_id=v.institution_id AND x.period_id=v.period_id AND x.scheme_id=v.scheme_id)))
@@ -203,7 +212,7 @@ func (s service) grantVersions(ctx context.Context, tenant int64, all bool, prog
 	items := []grantVersion{}
 	for rows.Next() {
 		var v grantVersion
-		if err := rows.Scan(&v.ID, &v.PeriodID, &v.SchemeID, &v.SourceID, &v.Version, &v.Scheme, &v.Source, &v.Budget, &v.Quota, &v.Duration, &v.ActiveLecturer, &v.RequireNUPTK, &v.MinJafung, &v.Manual, &v.PublishedAt); err != nil {
+		if err := rows.Scan(&v.ID, &v.PeriodID, &v.SchemeID, &v.SourceID, &v.Version, &v.Scheme, &v.Source, &v.Budget, &v.Quota, &v.Duration, &v.ActiveLecturer, &v.RequireNUPTK, &v.MinJafung, &v.Manual, &v.PublishedAt, &v.CommunityTemplate, &v.CommunityReviewRequired); err != nil {
 			return nil, err
 		}
 		items = append(items, v)
@@ -325,13 +334,15 @@ func (s service) togglePeriodReporting(c *gin.Context, a actor) {
 }
 
 type grantVersionInput struct {
-	SchemeID, SourceID int64
-	Budget             string
-	Quota, Duration    int
-	ActiveLecturer     bool
-	RequireNUPTK       bool
-	MinJafung          string
-	Manual             string
+	CommunityReviewRequired bool
+	CommunityTemplate       string
+	SchemeID, SourceID      int64
+	Budget                  string
+	Quota, Duration         int
+	ActiveLecturer          bool
+	RequireNUPTK            bool
+	MinJafung               string
+	Manual                  string
 }
 
 func parseGrantVersionInput(c *gin.Context) (grantVersionInput, uint64, bool) {
@@ -370,6 +381,12 @@ func (s service) publishGrantVersion(c *gin.Context, a actor) {
 		if closed {
 			return 0, invalid
 		}
+		if input.CommunityTemplate == "" {
+			input.CommunityTemplate = communityGeneral
+		}
+		if input.CommunityTemplate != communityGeneral && (program != "community" || input.CommunityTemplate != communitySisterSchool) {
+			return 0, invalid
+		}
 		var scheme, source string
 		if err := tx.QueryRowContext(ctx, "SELECT name FROM schemes WHERE institution_id=? AND id=? AND program=? AND is_active", a.tenant, input.SchemeID, program).Scan(&scheme); err != nil {
 			return 0, err
@@ -383,8 +400,8 @@ func (s service) publishGrantVersion(c *gin.Context, a actor) {
 			return 0, err
 		}
 		result, err := tx.ExecContext(ctx, `INSERT INTO grant_scheme_versions
-   (institution_id,period_id,scheme_id,funding_source_id,version_no,scheme_name,source_name,budget_idr,quota,duration_months,active_lecturer,require_nuptk,min_jafung,manual_requirements)
-   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, a.tenant, period, input.SchemeID, input.SourceID, version, scheme, source, budget, input.Quota, input.Duration, input.ActiveLecturer, input.RequireNUPTK, input.MinJafung, input.Manual)
+   (institution_id,period_id,scheme_id,funding_source_id,version_no,scheme_name,source_name,budget_idr,quota,duration_months,active_lecturer,require_nuptk,min_jafung,manual_requirements,community_template,community_review_required)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, a.tenant, period, input.SchemeID, input.SourceID, version, scheme, source, budget, input.Quota, input.Duration, input.ActiveLecturer, input.RequireNUPTK, input.MinJafung, input.Manual, input.CommunityTemplate, program == "community" && input.CommunityReviewRequired)
 		if err != nil {
 			return 0, err
 		}
@@ -404,15 +421,18 @@ func (s service) updateGrantVersion(c *gin.Context, a actor) {
 	}
 	s.change(c, a, "grants.scheme.update", func(ctx context.Context, tx *sql.Tx) (int64, error) {
 		var closed bool
-		var program string
-		if err := tx.QueryRowContext(ctx, `SELECT p.closes_at<=UTC_TIMESTAMP(),p.program
+		var program, template string
+		if err := tx.QueryRowContext(ctx, `SELECT p.closes_at<=UTC_TIMESTAMP(),p.program,v.community_template
  FROM grant_scheme_versions v
  JOIN grant_periods p ON p.institution_id=v.institution_id AND p.id=v.period_id
- WHERE v.institution_id=? AND v.id=? FOR UPDATE`, a.tenant, id).Scan(&closed, &program); err != nil {
+ WHERE v.institution_id=? AND v.id=? FOR UPDATE`, a.tenant, id).Scan(&closed, &program, &template); err != nil {
 			return 0, err
 		}
 		if closed {
 			return 0, invalid
+		}
+		if input.CommunityTemplate != "" && input.CommunityTemplate != template {
+			return 0, fmt.Errorf("%w: terbitkan versi skema baru untuk mengganti format dokumen", invalidProposal)
 		}
 		var scheme, source string
 		if err := tx.QueryRowContext(ctx, "SELECT name FROM schemes WHERE institution_id=? AND id=? AND program=? AND is_active", a.tenant, input.SchemeID, program).Scan(&scheme); err != nil {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarDays, ChartNoAxesCombined, ClipboardList, FileText, NotebookPen } from "lucide-react";
+import { CalendarDays, ChartNoAxesCombined, ClipboardList, FileSignature, FileText, NotebookPen } from "lucide-react";
 
 const researchTabs = [
   { key: "usulan", label: "Usulan", icon: ClipboardList },
@@ -13,8 +13,11 @@ const researchTabs = [
 
 export function ResearchTabs({ active, community = false }: { active: string; community?: boolean }) {
   const route = community ? "/simp2m/pengabdian" : "/simp2m/penelitian";
-  const tabs = community ? researchTabs.filter(tab => tab.key !== "laporan-kemajuan" && tab.key !== "capaian-terkini") : researchTabs;
-  return <nav aria-label={community ? "Bagian Pengabdian" : "Bagian Penelitian"} className={`grid grid-cols-2 gap-1 rounded-lg border border-border bg-card p-1 ${community ? "sm:grid-cols-3" : "md:grid-cols-3 xl:grid-cols-5"}`}>
+  const tabs = community ? [
+    ...researchTabs.filter(tab => tab.key !== "laporan-kemajuan" && tab.key !== "capaian-terkini"),
+    { key: "surat-mitra", label: "Surat Pernyataan Mitra", icon: FileSignature },
+  ] : researchTabs;
+  return <nav aria-label={community ? "Bagian Pengabdian" : "Bagian Penelitian"} className={`grid grid-cols-2 gap-1 rounded-lg border border-border bg-card p-1 ${community ? "md:grid-cols-4" : "md:grid-cols-3 xl:grid-cols-5"}`}>
     {tabs.map(({ key, label, icon: Icon }) => <Link key={key}
       href={key === "usulan" ? route : `${route}?tab=${key}`}
       aria-current={key === active ? "page" : undefined}

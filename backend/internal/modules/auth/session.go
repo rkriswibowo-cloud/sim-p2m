@@ -149,7 +149,7 @@ func (s Store) Me(ctx context.Context, access string) (Identity, error) {
 			 COALESCE(MAX(p.permission_code='community.draft'),FALSE),
 			 COALESCE(MAX(p.permission_code='documents.read'),FALSE),
 			 COALESCE(MAX(p.permission_code='reports.draft'),FALSE),
-			 COALESCE(MAX(p.permission_code IN ('research.verify','research.review','research.decide')),FALSE)
+			 COALESCE(MAX(p.permission_code IN ('research.verify','research.review','research.decide','funding.approve')),FALSE)
 			 FROM effective_membership_permissions p
 			 WHERE p.user_id=?`, user.ID).Scan(&user.CanAccess, &user.CanMaster, &user.CanGrant, &user.CanResearch, &user.CanCommunity, &user.CanDocuments, &user.CanReports, &user.CanSelection)
 		}

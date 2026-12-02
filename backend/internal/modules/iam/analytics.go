@@ -53,6 +53,7 @@ func (s service) canViewAnalytics(c *gin.Context, a actor) bool {
 	var role string
 	return s.roleForPermission(ctx, a, researchVerify, &role) == nil ||
 		s.roleForPermission(ctx, a, researchDecide, &role) == nil ||
+		s.roleForPermission(ctx, a, fundingApprove, &role) == nil ||
 		s.roleForPermission(ctx, a, auditRead, &role) == nil ||
 		s.roleForPermission(ctx, a, grantRead, &role) == nil
 }
@@ -61,7 +62,7 @@ func buildAnalyticsFilterSQL(tenant int64, year, schemeID, sourceID int64) (stri
 	where := "p.institution_id=? AND p.status='submitted'"
 	args := []any{tenant}
 	if year > 0 {
-		where += " AND g.fiscal_year=?"
+		where += " AND g.budget_year=?"
 		args = append(args, year)
 	}
 	if schemeID > 0 {
@@ -180,14 +181,14 @@ func (s service) analyticsOverview(c *gin.Context, a actor) {
 
 	// By year
 	byYear := []yearAggregate{}
-	yRows, err := s.db.QueryContext(ctx, `SELECT g.fiscal_year, COUNT(*),
+	yRows, err := s.db.QueryContext(ctx, `SELECT g.budget_year, COUNT(*),
  COALESCE(SUM(CASE WHEN p.funding_decision='funded' THEN 1 ELSE 0 END),0),
  CAST(COALESCE(SUM(CASE WHEN p.funding_decision='funded' THEN COALESCE(p.approved_budget_idr, p.budget_idr) ELSE 0 END),0) AS CHAR)
  FROM research_proposals p
  JOIN grant_scheme_versions v ON v.institution_id=p.institution_id AND v.id=p.grant_version_id
  JOIN grant_periods g ON g.institution_id=v.institution_id AND g.id=v.period_id
  WHERE p.institution_id=? AND p.status='submitted'
- GROUP BY g.fiscal_year ORDER BY g.fiscal_year DESC`, a.tenant)
+ GROUP BY g.budget_year ORDER BY g.budget_year DESC`, a.tenant)
 	if err == nil {
 		defer yRows.Close()
 		for yRows.Next() {
@@ -198,10 +199,10 @@ func (s service) analyticsOverview(c *gin.Context, a actor) {
 		}
 	}
 
-	schemes, _ := s.grantChoices(ctx, a.tenant, "SELECT id, name FROM schemes WHERE institution_id=? AND is_active ORDER BY name")
+	schemes, _ := s.grantChoices(ctx, a.tenant, "SELECT id, name FROM schemes WHERE institution_id=? AND program='research' AND is_active ORDER BY name")
 	sources, _ := s.grantChoices(ctx, a.tenant, "SELECT id, name FROM funding_sources WHERE institution_id=? AND is_active ORDER BY name")
 	years := []int{}
-	yrRows, err := s.db.QueryContext(ctx, "SELECT DISTINCT fiscal_year FROM grant_periods WHERE institution_id=? ORDER BY fiscal_year DESC", a.tenant)
+	yrRows, err := s.db.QueryContext(ctx, "SELECT DISTINCT budget_year FROM grant_periods WHERE institution_id=? AND program='research' ORDER BY budget_year DESC", a.tenant)
 	if err == nil {
 		defer yrRows.Close()
 		for yrRows.Next() {
@@ -247,7 +248,7 @@ func (s service) analyticsExport(c *gin.Context, a actor) {
 	case "proposals":
 		title = "Rekapitulasi Usulan Penelitian"
 		headers = []string{"No", "ID Usulan", "Judul", "Ketua Peneliti", "Skema", "Tahun", "Status Seleksi", "Keputusan", "RAB Usulan (Rp)", "Anggaran Disetujui (Rp)"}
-		rows, err := s.db.QueryContext(ctx, `SELECT p.id, p.title, u.display_name, v.scheme_name, g.fiscal_year,
+		rows, err := s.db.QueryContext(ctx, `SELECT p.id, p.title, u.display_name, v.scheme_name, g.budget_year,
  p.workflow_status, p.funding_decision, CAST(p.budget_idr AS CHAR), CAST(COALESCE(p.approved_budget_idr,0) AS CHAR)
  FROM research_proposals p
  JOIN users u ON u.id=p.owner_user_id
@@ -381,4 +382,3 @@ func (s service) analyticsExport(c *gin.Context, a actor) {
 	c.Header("Cache-Control", "private, no-store")
 	c.Data(http.StatusOK, "text/csv; charset=utf-8", buf.Bytes())
 }
-

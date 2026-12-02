@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, ClipboardList, Download, Eye, Pencil, Plus, Printer, Save, Trash2, Upload, Wallet } from "lucide-react";
+import { Download, Eye, Pencil, Plus, Printer, Save, Trash2, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { toast } from "sonner";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { confirmRemoval, workspaceToastOptions } from "../confirm-removal";
 import { PrintPreviewDialog } from "../penelitian/print-preview-dialog";
+import { ReportSummary } from "../rekap-pengajuan/summary";
 import { CommunitySatisfactionForm } from "./satisfaction-form";
 import { FinalAttachments } from "./final-attachments";
 import { FinalReportPrintModal, type PrintableFinalReport } from "./final-print-modal";
@@ -59,146 +60,6 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     throw new Error(body?.message ?? (response.status === 403 ? "Akun belum punya izin Laporan." : "Permintaan laporan gagal diproses."));
   }
   return response.json() as Promise<T>;
-}
-
-type Summary = { submitted: number; disbursed: number; completed: number; institutionWide: boolean; proposedBudget: string; years?: number[] };
-type SubmissionItem = { id: number; lecturer: string; title: string; scheme?: string; year?: number; workflowStatus?: string; fundingDecision?: string; submittedAt?: string; budget: string };
-type SubmissionPage = { items: SubmissionItem[]; hasNext: boolean; start: number };
-const statusText: Record<string, string> = {
-  draft: "Draf", submitted: "Terkirim", verified: "Terverifikasi", in_review: "Direview",
-  reviewed: "Selesai Review", revision: "Perlu Revisi", decided: "Diputuskan",
-  funded: "Didanai", rejected: "Ditolak", pending: "Menunggu",
-};
-const metrics = [
-  { key: "submitted", label: "Pengajuan", description: "Usulan yang sudah dikirim", icon: ClipboardList, tone: "blue" },
-  { key: "disbursed", label: "Sudah cair", description: "Minimal satu tahap dana ditransfer", icon: Wallet, tone: "amber" },
-  { key: "completed", label: "Sudah terlaksana", description: "Proyek dengan status selesai", icon: CircleCheck, tone: "mint" },
-] as const;
-const numberFormat = new Intl.NumberFormat("id-ID");
-const rupiah = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
-
-function SubmissionHistory({ endpoint, total, year }: { endpoint: string; total?: string; year: string }) {
-  const [page, setPage] = useState(1);
-  const [data, setData] = useState<SubmissionPage>();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    const qs = new URLSearchParams({ page: String(page) });
-    if (year) qs.set("year", year);
-    void request<SubmissionPage>(`${endpoint}/submissions?${qs.toString()}`, { signal: controller.signal })
-      .then(result => { if (!controller.signal.aborted) setData(result); })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
-    return () => controller.abort();
-  }, [endpoint, page, year]);
-
-  function move(next: number) {
-    setData(undefined);
-    setFailed(false);
-    setPage(next);
-  }
-
-  return <Card className="workspace-panel rounded-md">
-    <CardHeader className="flex flex-wrap items-start justify-between gap-2 sm:flex-row">
-      <div>
-        <CardTitle>Riwayat Pengajuan Dosen</CardTitle>
-        <p className="mt-1 text-xs text-muted-foreground">{year ? `Menampilkan usulan tahun anggaran ${year}` : "Menampilkan seluruh tahun anggaran"}</p>
-      </div>
-      <dl className="rounded-md border border-border bg-muted/40 px-3 py-2 sm:text-right">
-        <dt className="text-xs text-muted-foreground">Total RAB seluruh usulan yang ditampilkan dalam rekap</dt>
-        <dd className="font-semibold tabular-nums">{total === undefined ? "–" : rupiah.format(BigInt(total))}</dd>
-      </dl>
-    </CardHeader>
-    <CardContent className="space-y-3">
-      {failed && <p role="alert" className="text-sm text-destructive">Riwayat pengajuan gagal dimuat.</p>}
-      {!failed && !data && <p role="status" className="text-sm text-muted-foreground">Memuat riwayat pengajuan…</p>}
-      {data?.items.length === 0 && <p className="text-sm text-muted-foreground">Belum ada usulan pada filter ini.</p>}
-      {!!data?.items.length && <div className="overflow-x-auto">
-        <table className="workspace-table w-full min-w-[44rem] text-left text-sm" aria-label="Riwayat Pengajuan Dosen">
-          <thead><tr>
-            <th scope="col" className="w-12">No.</th>
-            <th scope="col">Tahun</th>
-            <th scope="col">Nama Dosen</th>
-            <th scope="col">Judul Usulan</th>
-            <th scope="col">Skema</th>
-            <th scope="col">Status</th>
-            <th scope="col" className="text-right">Total RAB</th>
-          </tr></thead>
-          <tbody>{data.items.map((item, index) => {
-            const decision = item.fundingDecision && item.fundingDecision !== "pending" ? item.fundingDecision : item.workflowStatus;
-            return <tr key={item.id}>
-              <td className="tabular-nums">{data.start + index}</td>
-              <td className="whitespace-nowrap tabular-nums">{item.year || "–"}</td>
-              <td>{item.lecturer}</td>
-              <td className="wrap-anywhere">{item.title}</td>
-              <td>{item.scheme || "–"}</td>
-              <td className="whitespace-nowrap">
-                <span className="workspace-status" data-active={item.fundingDecision === "funded" ? "true" : undefined}>
-                  {(decision && statusText[decision]) || decision || "–"}
-                </span>
-              </td>
-              <td className="whitespace-nowrap text-right tabular-nums">{rupiah.format(BigInt(item.budget))}</td>
-            </tr>;
-          })}</tbody>
-        </table>
-      </div>}
-      {(page > 1 || data?.hasNext) && <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs text-muted-foreground">Halaman {page}</span>
-        <div className="flex gap-2">
-          <Button type="button" size="sm" variant="outline" disabled={page === 1} onClick={() => move(page - 1)}>Sebelumnya</Button>
-          <Button type="button" size="sm" variant="outline" disabled={!data?.hasNext} onClick={() => move(page + 1)}>Berikutnya</Button>
-        </div>
-      </div>}
-    </CardContent>
-  </Card>;
-}
-
-function ReportSummary({ endpoint }: { endpoint: string }) {
-  const [year, setYear] = useState("");
-  const [summary, setSummary] = useState<Summary>();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    const qs = year ? `?year=${encodeURIComponent(year)}` : "";
-    void request<Summary>(`${endpoint}/summary${qs}`, { signal: controller.signal })
-      .then(data => { if (!controller.signal.aborted) setSummary(data); })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
-    return () => controller.abort();
-  }, [endpoint, year]);
-
-  return <section aria-labelledby="report-summary-title" className="space-y-3">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h2 id="report-summary-title" className="text-base font-semibold">Rekap usulan penelitian</h2>
-        {summary && <p className="text-xs text-muted-foreground">{summary.institutionWide ? "Seluruh usulan institusi" : "Usulan saya"}</p>}
-      </div>
-      <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-        Tahun
-        <select
-          aria-label="Filter tahun rekap usulan"
-          value={year}
-          onChange={event => { setSummary(undefined); setFailed(false); setYear(event.target.value); }}
-          className="h-8 rounded-md border border-input bg-card px-2.5 text-xs text-foreground"
-        >
-          <option value="">Semua Tahun</option>
-          {(summary?.years ?? []).map(y => <option key={y} value={String(y)}>{y}</option>)}
-        </select>
-      </label>
-    </div>
-    {failed ? <p role="alert" className="text-sm text-destructive">Rekap usulan gagal dimuat.</p> :
-      <div className="grid gap-3 sm:grid-cols-3" aria-busy={!summary}>
-        {metrics.map(({ key, label, description, icon: Icon, tone }) => <Card key={key} className="workspace-metric min-w-0 gap-0 rounded-md" data-tone={tone}>
-          <CardContent className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h3 className="text-sm font-medium">{label}</h3>
-              <p className="my-1 text-2xl font-semibold tabular-nums">{summary ? numberFormat.format(summary[key]) : "–"}</p>
-              <p className="text-xs text-muted-foreground">{description}</p>
-            </div>
-            <Icon size={19} className="shrink-0 text-[color:var(--metric-tone)]" aria-hidden="true" />
-          </CardContent>
-        </Card>)}
-      </div>}
-    <SubmissionHistory key={year} endpoint={endpoint} total={summary?.proposedBudget} year={year} />
-  </section>;
 }
 
 export function ReportsPanel({ institutions, onlyKind }: { institutions: { id: number; name: string }[]; onlyKind?: Kind }) {

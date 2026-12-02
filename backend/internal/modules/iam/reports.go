@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -79,30 +80,105 @@ func (s service) downloadProgressReport(c *gin.Context, a actor) {
 	c.Data(200, "application/pdf", content)
 }
 
-func (s service) reportScope(c *gin.Context, a actor) (bool, string, []any) {
+func (s service) reportScope(c *gin.Context, a actor) (institutionWide bool, where string, args []any, ok bool) {
 	ctx := c.Request.Context()
 	var role string
-	institutionWide := a.system() || s.roleForPermission(ctx, a, researchVerify, &role) == nil ||
-		s.roleForPermission(ctx, a, researchDecide, &role) == nil || s.roleForPermission(ctx, a, auditRead, &role) == nil
-	where := "p.institution_id=? AND p.status='submitted'"
-	args := []any{a.tenant}
+	for _, permission := range []string{researchVerify, researchDecide, fundingApprove, auditRead} {
+		if a.system() {
+			institutionWide = true
+			break
+		}
+		err := s.roleForPermission(ctx, a, permission, &role)
+		if err == nil {
+			institutionWide = true
+			break
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			c.Status(503)
+			return false, "", nil, false
+		}
+	}
+	where = "p.institution_id=? AND p.status='submitted'"
+	args = []any{a.tenant}
 	if !institutionWide {
+		if !s.authorize(c, &a, reportsDraft) {
+			return false, "", nil, false
+		}
 		where += " AND p.owner_user_id=?"
 		args = append(args, a.ID)
 	}
-	return institutionWide, where, args
+	return institutionWide, where, args, true
+}
+
+type recapOption struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+func recapFilters(c *gin.Context, where string, args []any, proposalAlias string) (string, []any) {
+	for _, filter := range []struct{ parameter, column string }{{"year", "g.budget_year"}, {"periodId", "g.id"}, {"schemeId", "v.scheme_id"}} {
+		if value, _ := strconv.ParseInt(c.Query(filter.parameter), 10, 64); value > 0 {
+			where += " AND " + filter.column + "=?"
+			args = append(args, value)
+		}
+	}
+	decision := c.Query("decision")
+	if decision == "pending" || decision == "funded" || decision == "not_funded" {
+		where += " AND " + proposalAlias + ".funding_decision=?"
+		args = append(args, decision)
+	}
+	return where, args
+}
+
+func (s service) recapOptions(ctx context.Context, source string, args ...any) ([]int, []recapOption, []recapOption, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT g.budget_year,g.id,g.name,v.scheme_id,v.scheme_name `+source+` ORDER BY g.budget_year DESC,g.name,v.scheme_name`, args...)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	defer rows.Close()
+	years := []int{}
+	periods := []recapOption{}
+	schemes := []recapOption{}
+	yearSeen := map[int]bool{}
+	periodSeen := map[int64]bool{}
+	schemeSeen := map[int64]bool{}
+	for rows.Next() {
+		var y int
+		var period, scheme recapOption
+		if err := rows.Scan(&y, &period.ID, &period.Name, &scheme.ID, &scheme.Name); err != nil {
+			return nil, nil, nil, err
+		}
+		if !yearSeen[y] {
+			years = append(years, y)
+			yearSeen[y] = true
+		}
+		if !periodSeen[period.ID] {
+			periods = append(periods, period)
+			periodSeen[period.ID] = true
+		}
+		if !schemeSeen[scheme.ID] {
+			schemes = append(schemes, scheme)
+			schemeSeen[scheme.ID] = true
+		}
+	}
+	return years, periods, schemes, rows.Err()
 }
 
 func (s service) reportSummary(c *gin.Context, a actor) {
 	ctx := c.Request.Context()
-	institutionWide, baseWhere, baseArgs := s.reportScope(c, a)
-	year, _ := strconv.ParseInt(c.Query("year"), 10, 64)
-	where := baseWhere
-	args := append([]any(nil), baseArgs...)
-	if year > 0 {
-		where += " AND g.fiscal_year=?"
-		args = append(args, year)
+	institutionWide, baseWhere, baseArgs, ok := s.reportScope(c, a)
+	if !ok {
+		return
 	}
+	if c.Query("program") == "community" {
+		if !institutionWide {
+			c.Status(403)
+			return
+		}
+		s.communityRecapSummary(c, a)
+		return
+	}
+	where, args := recapFilters(c, baseWhere, append([]any(nil), baseArgs...), "p")
 	var submitted, disbursed, completed int
 	var proposedBudget string
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*),
@@ -119,22 +195,15 @@ func (s service) reportSummary(c *gin.Context, a actor) {
 		c.Status(503)
 		return
 	}
-	years := []int{}
-	yrRows, yrErr := s.db.QueryContext(ctx, `SELECT DISTINCT g.fiscal_year
- FROM research_proposals p
+	years, periods, schemes, err := s.recapOptions(ctx, `FROM research_proposals p
  JOIN grant_scheme_versions v ON v.institution_id=p.institution_id AND v.id=p.grant_version_id
- JOIN grant_periods g ON g.institution_id=v.institution_id AND g.id=v.period_id
- WHERE `+baseWhere+` ORDER BY g.fiscal_year DESC`, baseArgs...)
-	if yrErr == nil {
-		defer yrRows.Close()
-		for yrRows.Next() {
-			var y int
-			if yrRows.Scan(&y) == nil {
-				years = append(years, y)
-			}
-		}
+ JOIN grant_periods g ON g.institution_id=v.institution_id AND g.id=v.period_id WHERE `+baseWhere, baseArgs...)
+	if err != nil {
+		c.Status(503)
+		return
 	}
-	c.JSON(200, gin.H{"submitted": submitted, "disbursed": disbursed, "completed": completed, "institutionWide": institutionWide, "proposedBudget": proposedBudget, "years": years})
+	c.JSON(200, gin.H{"submitted": submitted, "disbursed": disbursed, "completed": completed, "institutionWide": institutionWide,
+		"proposedBudget": proposedBudget, "years": years, "periods": periods, "schemes": schemes})
 }
 
 func (s service) reportSubmissions(c *gin.Context, a actor) {
@@ -144,19 +213,30 @@ func (s service) reportSubmissions(c *gin.Context, a actor) {
 		c.Status(400)
 		return
 	}
-	year, _ := strconv.ParseInt(c.Query("year"), 10, 64)
-	_, where, args := s.reportScope(c, a)
-	if year > 0 {
-		where += " AND g.fiscal_year=?"
-		args = append(args, year)
+	institutionWide, where, args, ok := s.reportScope(c, a)
+	if !ok {
+		return
 	}
+	if c.Query("program") == "community" {
+		if !institutionWide {
+			c.Status(403)
+			return
+		}
+		s.communityRecapSubmissions(c, a, page, pageSize)
+		return
+	}
+	where, args = recapFilters(c, where, args, "p")
 	rows, err := s.db.QueryContext(c.Request.Context(), `SELECT p.id, COALESCE(NULLIF(l.name,''),u.display_name),
- p.title, v.scheme_name, g.fiscal_year, p.workflow_status, p.funding_decision,
- COALESCE(DATE_FORMAT(p.submitted_at, '%Y-%m-%d'), ''), CAST(p.budget_idr AS CHAR)
+ p.title, v.scheme_name, g.budget_year, g.name, p.workflow_status, p.funding_decision,
+ COALESCE(DATE_FORMAT(p.submitted_at, '%Y-%m-%d'), ''), CAST(p.budget_idr AS CHAR),CAST(p.approved_budget_idr AS CHAR),
+ COALESCE((SELECT f.state FROM funding_recommendations f WHERE f.institution_id=p.institution_id AND f.program='research'
+ AND f.proposal_id=p.id ORDER BY f.id DESC LIMIT 1),'')
  FROM research_proposals p JOIN users u ON u.id=p.owner_user_id
  JOIN grant_scheme_versions v ON v.institution_id=p.institution_id AND v.id=p.grant_version_id
  JOIN grant_periods g ON g.institution_id=v.institution_id AND g.id=v.period_id
- LEFT JOIN lecturers l ON l.institution_id=p.institution_id AND l.user_id=p.owner_user_id
+ LEFT JOIN lecturers l ON l.id=(SELECT t.id FROM lecturers t
+ WHERE t.institution_id=p.institution_id AND (t.user_id=p.owner_user_id OR (t.user_id IS NULL AND t.email=u.email))
+ ORDER BY (t.user_id IS NOT NULL) DESC,t.is_active DESC,t.id LIMIT 1)
  WHERE `+where+` ORDER BY p.submitted_at DESC,p.id DESC LIMIT ? OFFSET ?`,
 		append(args, pageSize+1, (page-1)*pageSize)...)
 	if err != nil {
@@ -165,20 +245,23 @@ func (s service) reportSubmissions(c *gin.Context, a actor) {
 	}
 	defer rows.Close()
 	type submission struct {
-		ID              int64  `json:"id"`
-		Lecturer        string `json:"lecturer"`
-		Title           string `json:"title"`
-		Scheme          string `json:"scheme"`
-		Year            int    `json:"year"`
-		WorkflowStatus  string `json:"workflowStatus"`
-		FundingDecision string `json:"fundingDecision"`
-		SubmittedAt     string `json:"submittedAt"`
-		Budget          string `json:"budget"`
+		ID              int64   `json:"id"`
+		Lecturer        string  `json:"lecturer"`
+		Title           string  `json:"title"`
+		Scheme          string  `json:"scheme"`
+		Year            int     `json:"year"`
+		Period          string  `json:"period"`
+		WorkflowStatus  string  `json:"workflowStatus"`
+		FundingDecision string  `json:"fundingDecision"`
+		SubmittedAt     string  `json:"submittedAt"`
+		Budget          string  `json:"budget"`
+		ApprovedBudget  *string `json:"approvedBudget"`
+		ApprovalStatus  string  `json:"approvalStatus"`
 	}
 	items := []submission{}
 	for rows.Next() {
 		var item submission
-		if err := rows.Scan(&item.ID, &item.Lecturer, &item.Title, &item.Scheme, &item.Year, &item.WorkflowStatus, &item.FundingDecision, &item.SubmittedAt, &item.Budget); err != nil {
+		if err := rows.Scan(&item.ID, &item.Lecturer, &item.Title, &item.Scheme, &item.Year, &item.Period, &item.WorkflowStatus, &item.FundingDecision, &item.SubmittedAt, &item.Budget, &item.ApprovedBudget, &item.ApprovalStatus); err != nil {
 			c.Status(503)
 			return
 		}

@@ -7,8 +7,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { confirmRemoval } from "../confirm-removal";
 import { encodeEvidence } from "../laporan/journal-evidence";
-import { CommunityExpenses, EvidenceLinks, type JournalEntry } from "./expenses";
-import { CommunityFinalDocument, finalFields, finalLinks, populateFinalReport, type FinalReport } from "./final-template";
+import { CommunityExpenses, CommunityFundingTotals, EvidenceLinks, type JournalEntry } from "./expenses";
+import { CommunityFinalDocument, reportFields, reportLinks, populateFinalReport, type FinalReport } from "./final-template";
+import { ScheduleFields } from "./schedule-fields";
 import { CommunitySatisfactionForm } from "../laporan/satisfaction-form";
 import { PrintPreviewDialog } from "../penelitian/print-preview-dialog";
 import { budgetFormat, budgetGroups, requestCommunity, type Draft, type TeamOptions } from "./proposal-data";
@@ -67,7 +68,7 @@ function ActivityWorkspace({ institution, kind }: { institution: Institution; ki
               {items?.map(item => <option key={item.id} value={item.id}>{item.title}{item.period && ` · ${item.period}`}</option>)}
             </select>
           </label>
-          {!writable && <p className="text-sm text-muted-foreground">Pengisian belum diaktifkan oleh Admin LPPM untuk periode hibah ini.</p>}
+          {!writable && <p className="text-sm text-muted-foreground">{project.fundingRequired && project.fundingDecision !== "funded" ? "Pengisian tersedia untuk usulan yang telah ditetapkan didanai." : "Pengisian belum diaktifkan oleh Admin LPPM untuk periode hibah ini."}</p>}
           {kind === "journal"
             ? <CommunityJournal key={project.id} endpoint={`${endpoint}/${project.id}/journal`} writable={writable} />
             : <CommunityFinal key={project.id} endpoint={`${endpoint}/${project.id}/final`} writable={writable} project={project} institutionName={institution.name} teamEndpoint={`${endpoint}/team-options`} journalEndpoint={`${endpoint}/${project.id}/journal`} />}
@@ -205,6 +206,7 @@ function CommunityJournal({ endpoint, writable }: { endpoint: string; writable: 
 function CommunityFinal({ endpoint, writable, project, institutionName, journalEndpoint, teamEndpoint }: {
   endpoint: string; writable: boolean; project: Draft; institutionName: string; journalEndpoint: string; teamEndpoint: string;
 }) {
+  const sister = project.communityTemplate === "sister_school";
   const [report, setReport] = useState<FinalReport>();
   const [teamOptions, setTeamOptions] = useState<TeamOptions>();
   const [teamError, setTeamError] = useState(false);
@@ -264,7 +266,13 @@ function CommunityFinal({ endpoint, writable, project, institutionName, journalE
     {!report && !error && <p role="status" className="text-sm text-muted-foreground">Memuat laporan akhir…</p>}
     {report && <form onSubmit={save} data-community-editing={dirty ? "" : undefined} className="space-y-3">
       <fieldset className="space-y-3" disabled={pending || !writable}>
-        {finalFields.map(([key, label, maxWords]) => <div key={key} className="space-y-3">
+        {reportFields(sister).map(([key, label, maxWords]) => <div key={key} className="space-y-3">
+          {sister && key === "conclusion" && <section className="space-y-2 rounded-md border border-border p-3">
+            <h3 className="text-sm font-semibold">E. Jadwal Pelaksanaan</h3>
+            <ScheduleFields rows={report.data.schedule ?? []} onChange={schedule => {
+              setDirty(true); setSaved(false); setReport({ ...report, data: { ...report.data, schedule } });
+            }} />
+          </section>}
           {key === "results" && <section className="space-y-1 rounded-md border border-border p-3">
             <h3 className="text-sm font-semibold">E. Jadwal Pelaksanaan</h3>
             {(project.data.schedule?.length ?? 0) > 0 ? <ul className="list-disc pl-5 text-sm">
@@ -281,7 +289,7 @@ function CommunityFinal({ endpoint, writable, project, institutionName, journalE
       <section className="space-y-2 rounded-lg border border-border p-3">
         <h3 className="font-semibold">L.1 Laporan Penggunaan Dana (LPJ)</h3>
         <p className="text-xs text-muted-foreground">Nominal dan bukti biaya diambil dari Catatan Harian usulan ini.</p>
-        {expenses ? <CommunityExpenses endpoint={journalEndpoint} entries={expenses} /> : expenseError
+        {expenses ? <><CommunityFundingTotals budget={project.data.budget} approved={project.approvedBudget} entries={expenses} /><CommunityExpenses endpoint={journalEndpoint} entries={expenses} /></> : expenseError
           ? <div className="space-y-2">
             <p role="alert" className="text-sm text-destructive">{expenseError}</p>
             <Button type="button" size="sm" variant="outline" onClick={() => { setExpenseError(""); setExpenseRetry(value => value + 1); }}>Muat ulang bukti</Button>
@@ -289,7 +297,7 @@ function CommunityFinal({ endpoint, writable, project, institutionName, journalE
           : <p role="status" className="text-sm text-muted-foreground">Memuat bukti Catatan Harian…</p>}
       </section>
       <fieldset className="space-y-3" disabled={pending || !writable}>
-        {finalLinks.map(([key, label, hint]) => <div className="space-y-1" key={key}>
+        {reportLinks(sister).map(([key, label, hint]) => <div className="space-y-1" key={key}>
           <Input label={label} type="url" maxLength={2048} value={report.data[key] ?? ""} placeholder="https://"
             onChange={event => {
               setDirty(true);
@@ -299,6 +307,9 @@ function CommunityFinal({ endpoint, writable, project, institutionName, journalE
           <p className="text-xs text-muted-foreground">{hint}</p>
         </div>)}
       </fieldset>
+      {sister && <a className="block text-sm text-primary underline" href="/templates/sister-school/survei-kepuasan-mitra.docx" download>
+        Unduh survei kepuasan mitra
+      </a>}
       {teamError && <p role="alert" className="text-sm text-destructive">Identitas dan pejabat pengesahan gagal dimuat. Muat ulang halaman untuk membuka pratinjau.</p>}
       <div className="flex flex-wrap gap-2">
         {writable && <Button type="submit" disabled={pending || !dirty}><Save size={15} aria-hidden="true" /> Simpan Draf Laporan</Button>}

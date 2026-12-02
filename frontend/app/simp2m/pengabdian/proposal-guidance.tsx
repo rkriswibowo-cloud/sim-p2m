@@ -44,3 +44,13 @@ export const proposalGuidance = {
     Susun daftar pustaka berdasarkan sistem nomor (<strong><em>Vancouver style</em></strong>) sesuai urutan pengutipan. Cantumkan hanya pustaka yang disitasi dalam usulan.
   </p>,
 };
+
+export const sisterGuidance = {
+  introduction: <p>Maksimal <strong>1.000 kata</strong>. Jelaskan situasi sekolah mitra, masalah yang akan diselesaikan, dan tujuan program. Dukung analisis dengan profil mitra, data, dan gambar.</p>,
+  reportIntroduction: <p>Maksimal <strong>1.000 kata</strong>. Jelaskan situasi dan masalah mitra berdasarkan profil, data, dan gambar. Uraikan tujuan program dan kaitannya dengan MBKM, IKU, dan fokus Sister School.</p>,
+  priorities: <p>Maksimal <strong>500 kata</strong>. Uraikan minimal satu bidang masalah per mitra beserta subpermasalahannya. Analisis kebutuhan sekolah dan cantumkan prioritas yang disepakati bersama mitra.</p>,
+  solution: <p>Maksimal <strong>1.500 kata</strong>. Uraikan solusi sesuai prioritas mitra dan sajikan target luaran serta indikator terukur untuk tiap solusi. Sertakan hasil riset tim yang relevan jika tersedia.</p>,
+  method: <p>Maksimal <strong>1.500 kata</strong>. Jelaskan sosialisasi, pelatihan, penerapan teknologi, pendampingan dan evaluasi, serta keberlanjutan. Uraikan partisipasi mitra, pembagian tugas tim, penugasan mahasiswa, dan potensi rekognisi SKS.</p>,
+  references: <p>Susun daftar pustaka sesuai <strong>APA style</strong> dan urutan pengutipan. Cantumkan pustaka yang disitasi dalam dokumen.</p>,
+  conclusion: <p>Maksimal <strong>500 kata</strong>. Ringkas capaian, dampak, dan manfaat bagi sekolah mitra. Jelaskan tindak lanjut, keberlanjutan, dan kontribusi program terhadap Tri Dharma, MBKM, dan IKU.</p>,
+};

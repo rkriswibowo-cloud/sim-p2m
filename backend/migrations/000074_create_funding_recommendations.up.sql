@@ -1,0 +1,20 @@
+CREATE TABLE funding_recommendations (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ institution_id BIGINT UNSIGNED NOT NULL,
+ program ENUM('research','community') NOT NULL,
+ proposal_id BIGINT UNSIGNED NOT NULL,
+ proposal_revision INT NOT NULL,
+ decision ENUM('funded','not_funded') NOT NULL,
+ amount_idr BIGINT UNSIGNED NULL,
+ note VARCHAR(500) NOT NULL,
+ state ENUM('pending','approved','returned') NOT NULL DEFAULT 'pending',
+ recommended_by BIGINT UNSIGNED NOT NULL,
+ recommended_role VARCHAR(100) NOT NULL,
+ recommended_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ resolved_by BIGINT UNSIGNED NULL,
+ resolved_role VARCHAR(100) NULL,
+ resolved_at DATETIME(6) NULL,
+ resolution_note VARCHAR(500) NOT NULL DEFAULT '',
+ KEY ix_funding_proposal (institution_id,program,proposal_id,id),
+ FOREIGN KEY (institution_id) REFERENCES institutions(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

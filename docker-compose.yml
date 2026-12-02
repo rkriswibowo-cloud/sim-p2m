@@ -43,7 +43,7 @@ services:
     restart: unless-stopped
     environment:
       SIMP2M_HTTP_ADDR: 0.0.0.0:8081
-      SIMP2M_WEB_ORIGIN: ${SIMP2M_WEB_ORIGIN:-http://localhost:8095}
+      SIMP2M_WEB_ORIGIN: ${SIMP2M_WEB_ORIGIN:-http://localhost:8095,http://127.0.0.1:8095,http://localhost:8097,http://127.0.0.1:8097}
       SIMP2M_DB_DSN: ${SIMP2M_DB_DSN:?Set SIMP2M_DB_DSN in .env.docker}
       SIMP2M_TRIAL_DSN: ${SIMP2M_TRIAL_DSN:?Set SIMP2M_TRIAL_DSN in .env.docker}
     ports:
@@ -75,6 +75,7 @@ services:
       SIMP2M_API_ORIGIN: http://backend:8081
     ports:
       - "127.0.0.1:${SIMP2M_FRONTEND_PORT:-8095}:3000"
+      - "127.0.0.1:8097:3000"
     depends_on:
       backend:
         condition: service_healthy

@@ -8,12 +8,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { workspaceToastOptions } from "../confirm-removal";
 import { api, json } from "../penelitian/view";
+import { FundingApprovalPanel } from "./funding-approval";
 import { stripHtml } from "../penelitian/rich-editor";
 
 type Mode = "production" | "trial-admin" | "trial-reader";
 type Institution = {
   id: number; name: string; active: boolean;
-  canVerify?: boolean; canReview?: boolean; canDecide?: boolean;
+  canVerify?: boolean; canReview?: boolean; canDecide?: boolean; canApproveFunding?: boolean;
 };
 type Choice = { id: number; name: string };
 type ReviewRow = {
@@ -69,7 +70,7 @@ export function SelectionPanel() {
   const [system, setSystem] = useState(false);
   const [institutions, setInstitutions] = useState<Institution[]>([]);
   const [tenant, setTenant] = useState(0);
-  const [tab, setTab] = useState<"workflow" | "reviews">("workflow");
+  const [tab, setTab] = useState<"workflow" | "reviews" | "funding">("workflow");
   const [proposals, setProposals] = useState<WorkflowProposal[]>([]);
   const [reviewers, setReviewers] = useState<Choice[]>([]);
   const [canVerify, setCanVerify] = useState(false);
@@ -86,8 +87,6 @@ export function SelectionPanel() {
   const [assignReviewerId, setAssignReviewerId] = useState(0);
   const [assignBlind, setAssignBlind] = useState(false);
   const [assignDue, setAssignDue] = useState("");
-  const [decisionBudget, setDecisionBudget] = useState("");
-  const [decisionNote, setDecisionNote] = useState("");
 
   // Review rubric form
   const [scoreRel, setScoreRel] = useState(80);
@@ -106,7 +105,7 @@ export function SelectionPanel() {
     void api<{ items: Institution[]; system: boolean }>(base + "/institutions", { signal: controller.signal })
       .then((res) => {
         if (controller.signal.aborted) return;
-        const allowed = res.items.filter((i) => i.active && (res.system || i.canVerify || i.canReview || i.canDecide));
+        const allowed = res.items.filter((i) => i.active && (res.system || i.canVerify || i.canReview || i.canDecide || i.canApproveFunding));
         setInstitutions(allowed);
         setTenant(allowed[0]?.id ?? 0);
         if (mode === "production") setSystem(res.system);
@@ -138,13 +137,13 @@ export function SelectionPanel() {
         .catch(() => {
           if (!controller.signal.aborted) setProposals([]);
         });
-    } else if (allowRev) {
+    } else {
       Promise.resolve().then(() => {
         if (controller.signal.aborted) return;
         setProposals([]);
         setCanVerify(false);
         setCanDecide(false);
-        setTab("reviews");
+        setTab(allowRev ? "reviews" : "funding");
       });
     }
 
@@ -226,8 +225,13 @@ export function SelectionPanel() {
         <Button size="sm" variant={tab === "reviews" ? "default" : "outline"} onClick={() => setTab("reviews")}>
           Penugasan Review Saya ({myReviews.length})
         </Button>
+        <Button size="sm" variant={tab === "funding" ? "default" : "outline"} onClick={() => setTab("funding")}>
+          Seleksi PkM &amp; Approval Pendanaan
+        </Button>
       </div>
 
+      {tab === "funding" && !!tenant && <FundingApprovalPanel key={`${base}:${tenant}`} endpoint={`${base}/institutions/${tenant}/funding-approval`} readOnly={readOnly}
+        canReadResearch={system || institutions.some(item => item.id === tenant && (item.canDecide || item.canVerify || item.canApproveFunding))} />}
       {tab === "workflow" && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <Card className="workspace-panel rounded-md lg:col-span-5">
@@ -235,7 +239,7 @@ export function SelectionPanel() {
             <CardContent className="space-y-2">
               {!proposals.length && <p className="text-sm text-muted-foreground">Belum ada usulan yang dikirim.</p>}
               {proposals.map((p) => (
-                <button key={p.id} type="button" onClick={() => { setSelected(p); setDecisionBudget(p.approvedBudget ?? p.budget); setDecisionNote(p.decisionNote); }}
+                <button key={p.id} type="button" onClick={() => setSelected(p)}
                   className={`w-full rounded-md border p-3 text-left text-sm transition ${selected?.id === p.id ? "border-brand bg-accent/40" : "border-border hover:bg-muted/40"}`}>
                   <div className="flex items-start justify-between gap-2">
                     <p className="font-semibold line-clamp-2"><Eye size={15} className="mr-1 inline shrink-0 align-text-bottom" aria-hidden="true" /> #{p.id} · {p.title || "Tanpa judul"}</p>
@@ -370,31 +374,6 @@ export function SelectionPanel() {
                       </div>
                     )}
                   </div>
-
-                  {/* Penetapan Pendanaan */}
-                  {canDecide && !readOnly && (selected.workflowStatus === "review_completed" || selected.workflowStatus === "admin_verified") && (
-                    <div className="rounded-md border border-border p-3 space-y-2">
-                      <h4 className="font-semibold text-xs uppercase tracking-wide text-muted-foreground">Penetapan Keputusan Pendanaan</h4>
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <Input id="dec-budget" label="Anggaran Disetujui (Rp)" type="number" value={decisionBudget} onChange={(e) => setDecisionBudget(e.target.value)} />
-                        <Input id="dec-note" label="Catatan Keputusan" value={decisionNote} onChange={(e) => setDecisionNote(e.target.value)} />
-                      </div>
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        <Button data-action-tone="positive" size="sm" disabled={pending} onClick={() => void run(async () => {
-                          await api(`${base}/institutions/${tenant}/workflow/proposals/${selected.id}/decision`, json("POST", {
-                            decision: "funded", approvedBudget: decisionBudget, note: decisionNote,
-                          }));
-                          toast.success("Usulan ditetapkan DIDANAI.", workspaceToastOptions);
-                        })}><CircleCheck size={15} aria-hidden="true" /> Tetapkan Didanai</Button>
-                        <Button data-action-tone="danger" size="sm" variant="destructive" disabled={pending} onClick={() => void run(async () => {
-                          await api(`${base}/institutions/${tenant}/workflow/proposals/${selected.id}/decision`, json("POST", {
-                            decision: "not_funded", approvedBudget: "0", note: decisionNote,
-                          }));
-                          toast.success("Usulan ditetapkan TIDAK DIDANAI.", workspaceToastOptions);
-                        })}><CircleX size={15} aria-hidden="true" /> Tetapkan Tidak Didanai</Button>
-                      </div>
-                    </div>
-                  )}
 
                   {/* Riwayat Transisi */}
                   {!!selected.approvals.length && (

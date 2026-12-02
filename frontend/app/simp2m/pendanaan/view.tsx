@@ -10,7 +10,7 @@ import { workspaceToastOptions } from "../confirm-removal";
 import { api, json } from "../penelitian/view";
 
 type Mode = "production" | "trial-admin" | "trial-reader";
-type Institution = { id: number; name: string; active: boolean; canResearch: boolean; canVerify?: boolean; canDecide?: boolean };
+type Institution = { canContracts?: boolean; id: number; name: string; active: boolean; canResearch: boolean; canVerify?: boolean; canDecide?: boolean };
 type ReadyProposal = { proposalId: number; title: string; owner: string; scheme: string; period: string; approvedBudget: string };
 type Amendment = { id: number; number: string; date: string; previousBudget: string; newBudget: string; reason: string };
 type Disbursement = { id: number; projectId: number; termName: string; amount: string; status: "planned" | "transferred"; transferDate: string; referenceNo: string; hasProof: boolean; note: string };
@@ -78,7 +78,7 @@ export function FundingPanel() {
     void api<{ items: Institution[]; system: boolean }>(base + "/institutions", { signal: controller.signal })
       .then((res) => {
         if (controller.signal.aborted) return;
-        const allowed = res.items.filter((i) => i.active && (res.system || i.canResearch || i.canVerify || i.canDecide));
+        const allowed = res.items.filter((i) => i.active && i.canContracts);
         setInstitutions(allowed);
         setTenant(allowed[0]?.id ?? 0);
         if (mode === "production") setSystem(res.system);
@@ -216,6 +216,15 @@ export function FundingPanel() {
             </Card>
           )}
 
+          {!canDecide && ready.length > 0 && <Card className="workspace-panel rounded-md">
+            <CardHeader><CardTitle>Menunggu Penerbitan Kontrak</CardTitle></CardHeader>
+            <CardContent><ul className="space-y-2 text-sm">
+              {ready.map(item => <li key={item.proposalId}>
+                <p className="font-medium">{item.title}</p>
+                <p className="text-xs text-muted-foreground">{item.scheme} · {item.period} · Disetujui {money.format(BigInt(item.approvedBudget))}</p>
+              </li>)}
+            </ul></CardContent>
+          </Card>}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <Card className="workspace-panel rounded-md lg:col-span-5">
               <CardHeader><CardTitle>Daftar Proyek &amp; Kontrak</CardTitle></CardHeader>

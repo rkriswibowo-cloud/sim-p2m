@@ -48,8 +48,8 @@ func (s service) routes(r *gin.RouterGroup) {
 	r.GET("/institutions/:institution/documents", s.scoped(documentsRead, s.listDocuments))
 	r.GET("/institutions/:institution/documents/:document", s.scoped(documentsRead, s.downloadDocument))
 	r.GET("/institutions/:institution/reports", s.scoped(reportsDraft, s.listReports))
-	r.GET("/institutions/:institution/reports/summary", s.scoped(reportsDraft, s.reportSummary))
-	r.GET("/institutions/:institution/reports/submissions", s.scoped(reportsDraft, s.reportSubmissions))
+	r.GET("/institutions/:institution/reports/summary", s.scoped("", s.reportSummary))
+	r.GET("/institutions/:institution/reports/submissions", s.scoped("", s.reportSubmissions))
 	r.POST("/institutions/:institution/reports/:target/progress-file", s.mutationWithLimit(reportsDraft, s.uploadProgressReport, (5<<20)+(64<<10)))
 	r.GET("/institutions/:institution/reports/:target/progress-file", s.scoped("", s.downloadProgressReport))
 	r.GET("/institutions/:institution/reports/:target/final-lpj", s.scoped(reportsDraft, s.listJournal))
@@ -92,36 +92,44 @@ func (s service) routes(r *gin.RouterGroup) {
 	r.POST("/institutions/:institution/workflow/proposals/:target/transition", s.mutation(researchVerify, s.transitionProposal))
 	r.POST("/institutions/:institution/workflow/proposals/:target/reviewers", s.mutation(researchVerify, s.assignReviewer))
 	r.DELETE("/institutions/:institution/workflow/assignments/:target", s.mutation(researchVerify, s.removeReviewerAssignment))
-	r.POST("/institutions/:institution/workflow/proposals/:target/decision", s.mutation(researchDecide, s.decideFunding))
+	r.GET("/institutions/:institution/funding-approval", s.scoped("", s.fundingQueue))
+	r.GET("/institutions/:institution/funding-approval/:target/community-detail", s.scoped("", s.communitySelectionDetail))
+	r.GET("/institutions/:institution/funding-approval/:target/history", s.scoped("", s.fundingHistory))
+	r.POST("/institutions/:institution/funding-approval/:target/recommend", s.mutation(researchDecide, s.recommendFunding))
+	r.POST("/institutions/:institution/funding-approval/:target/resolve", s.mutation(fundingApprove, s.resolveFunding))
+	r.POST("/institutions/:institution/funding-approval/:target/community-selection", s.mutation(researchVerify, s.changeCommunitySelection))
+	r.POST("/institutions/:institution/funding-approval/:target/community-review", s.mutation(researchReview, s.submitCommunityReview))
 	r.GET("/institutions/:institution/reviews", s.scoped(researchReview, s.listMyReviews))
 	r.POST("/institutions/:institution/reviews/:target/conflict", s.mutation(researchReview, s.respondReviewAssignment))
 	r.POST("/institutions/:institution/reviews/:target/submit", s.mutationWithLimit(researchReview, s.submitReview, 128<<10))
-	r.GET("/institutions/:institution/projects", s.scoped("", s.listProjects))
+	r.GET("/institutions/:institution/projects", s.scoped("", s.projectModule(false, s.listProjects)))
 	r.POST("/institutions/:institution/projects/convert/:target", s.mutation(researchDecide, s.convertProposalToProject))
 	r.POST("/institutions/:institution/projects/:target/amendments", s.mutation(researchDecide, s.amendProjectContract))
-	r.GET("/institutions/:institution/projects/:target/contract-docx", s.scoped("", s.exportContractDocx))
+	r.GET("/institutions/:institution/projects/:target/contract-docx", s.scoped("", s.projectModule(false, s.exportContractDocx)))
 	r.POST("/institutions/:institution/projects/:target/disbursements", s.mutation(researchDecide, s.saveDisbursement))
 	r.POST("/institutions/:institution/disbursements/:target/transfer", s.mutationWithLimit(researchDecide, s.markDisbursementTransferred, (5<<20)+(64<<10)))
-	r.GET("/institutions/:institution/disbursements/:target/proof", s.scoped("", s.downloadDisbursementProof))
-	r.GET("/institutions/:institution/external-fundings", s.scoped(researchApply, s.listExternalFundings))
-	r.POST("/institutions/:institution/external-fundings", s.mutation(researchApply, s.saveExternalFunding))
-	r.PUT("/institutions/:institution/external-fundings/:target/proof", s.mutationWithLimit(researchApply, s.uploadExternalProof, (5<<20)+(64<<10)))
-	r.GET("/institutions/:institution/external-fundings/:target/proof", s.scoped(researchApply, s.downloadExternalProof))
+	r.GET("/institutions/:institution/disbursements/:target/proof", s.scoped("", s.projectModule(false, s.downloadDisbursementProof)))
+	r.GET("/institutions/:institution/external-fundings", s.scoped("", s.projectModule(false, s.listExternalFundings)))
+	r.POST("/institutions/:institution/external-fundings", s.mutation(researchApply, s.projectModule(false, s.saveExternalFunding)))
+	r.PUT("/institutions/:institution/external-fundings/:target/proof", s.mutationWithLimit(researchApply, s.projectModule(false, s.uploadExternalProof), (5<<20)+(64<<10)))
+	r.GET("/institutions/:institution/external-fundings/:target/proof", s.scoped("", s.projectModule(false, s.downloadExternalProof)))
 	r.POST("/institutions/:institution/external-fundings/:target/verify", s.mutation(researchVerify, s.verifyExternalFunding))
-	r.GET("/institutions/:institution/monev/proposals", s.scoped("", s.listMonevProposals))
+	r.GET("/institutions/:institution/monev/proposals", s.scoped("", s.projectModule(true, s.listMonevProposals)))
 	r.POST("/institutions/:institution/monev/proposals/:target", s.mutation(read, s.createMonevReview))
-	r.POST("/institutions/:institution/monev/reviews/:target/follow-up", s.mutation(researchApply, s.respondMonevFollowUp))
-	r.POST("/institutions/:institution/monev/proposals/:target/expenses", s.mutation(researchApply, s.addProjectExpense))
-	r.DELETE("/institutions/:institution/monev/expenses/:target", s.mutation(researchApply, s.deleteProjectExpense))
-	r.POST("/institutions/:institution/monev/proposals/:target/outputs", s.mutation(researchApply, s.saveResearchOutput))
-	r.PUT("/institutions/:institution/monev/outputs/:target/proof", s.mutationWithLimit(researchApply, s.uploadOutputProof, (5<<20)+(64<<10)))
-	r.GET("/institutions/:institution/monev/outputs/:target/proof", s.scoped("", s.downloadOutputProof))
+	r.POST("/institutions/:institution/monev/reviews/:target/follow-up", s.mutation(researchApply, s.projectModule(true, s.respondMonevFollowUp)))
+	r.POST("/institutions/:institution/monev/proposals/:target/expenses", s.mutation(researchApply, s.projectModule(true, s.addProjectExpense)))
+	r.DELETE("/institutions/:institution/monev/expenses/:target", s.mutation(researchApply, s.projectModule(true, s.deleteProjectExpense)))
+	r.POST("/institutions/:institution/monev/proposals/:target/outputs", s.mutation(researchApply, s.projectModule(true, s.saveResearchOutput)))
+	r.PUT("/institutions/:institution/monev/outputs/:target/proof", s.mutationWithLimit(researchApply, s.projectModule(true, s.uploadOutputProof), (5<<20)+(64<<10)))
+	r.GET("/institutions/:institution/monev/outputs/:target/proof", s.scoped("", s.projectModule(true, s.downloadOutputProof)))
 	r.POST("/institutions/:institution/monev/outputs/:target/verify", s.mutation(researchVerify, s.verifyResearchOutput))
 	r.POST("/institutions/:institution/monev/proposals/:target/close", s.mutation(read, s.closeProject))
 	r.GET("/institutions/:institution/analytics", s.scoped(read, s.analyticsOverview))
 	r.GET("/institutions/:institution/analytics/export", s.scoped(read, s.analyticsExport))
 	r.GET("/institutions/:institution/my-lecturer-profile", s.scoped("", s.getMyLecturerProfile))
 	r.PUT("/institutions/:institution/my-lecturer-profile", s.mutation("", s.updateMyLecturerProfile))
+	r.GET("/institutions/:institution/reviewer-accounts", s.scoped("system", s.reviewerAccountOptions))
+	r.PUT("/institutions/:institution/reviewers/:target/account", s.mutation("system", s.saveReviewerAccount))
 	r.GET("/institutions/:institution/lecturers-with-accounts", s.scoped(masterRead, s.listLecturersWithAccounts))
 	r.PUT("/institutions/:institution/lecturers/:target/profile-lock", s.mutation(masterManage, s.setLecturerProfileLock))
 	r.PUT("/institutions/:institution/lecturers/:target/initial-password", s.mutation(masterManage, s.setLecturerInitialPassword))
@@ -130,6 +138,8 @@ func (s service) routes(r *gin.RouterGroup) {
 	r.GET("/institutions/:institution/community/grant-options", s.scoped(communityDraft, s.communityGrantOptions))
 	r.POST("/institutions/:institution/community", s.mutationWithLimit(communityDraft, s.saveCommunity, 512<<10))
 	r.PUT("/institutions/:institution/community/:target", s.mutationWithLimit(communityDraft, s.saveCommunity, 512<<10))
+	r.GET("/institutions/:institution/community/:target/partner-statement/docx", s.scoped(communityDraft, s.exportCommunityPartnerStatement))
+	r.PUT("/institutions/:institution/community/:target/partner-statement", s.mutation(communityDraft, s.saveCommunityPartnerStatement))
 	r.DELETE("/institutions/:institution/community/:target", s.mutation(communityDraft, s.archiveCommunity))
 	r.POST("/institutions/:institution/community/:target/submit", s.mutation(communityDraft, s.submitCommunity))
 	r.GET("/institutions/:institution/community/:target/journal", s.scoped(communityDraft, s.listCommunityJournal))
@@ -144,6 +154,7 @@ func (s service) routes(r *gin.RouterGroup) {
 	r.GET("/institutions/:institution/grants/options", s.scoped(grantManage, s.grantOptions))
 	r.POST("/institutions/:institution/grants/periods", s.mutation(grantManage, s.saveGrantPeriod))
 	r.PUT("/institutions/:institution/grants/periods/:target", s.mutation(grantManage, s.saveGrantPeriod))
+	r.POST("/institutions/:institution/grants/periods/:period/project-access", s.mutation(grantManage, s.changePeriodProjectAccess))
 	r.POST("/institutions/:institution/grants/periods/:period/reporting", s.mutation(grantManage, s.togglePeriodReporting))
 	r.POST("/institutions/:institution/grants/periods/:period/versions", s.mutation(grantManage, s.publishGrantVersion))
 	r.PUT("/institutions/:institution/grants/versions/:target", s.mutation(grantManage, s.updateGrantVersion))
@@ -283,7 +294,7 @@ func (s service) institutions(c *gin.Context) {
 	if !ok {
 		return
 	}
-	query := "SELECT id,code,name,is_active, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE FROM institutions ORDER BY name LIMIT 200"
+	query := "SELECT id,code,name,is_active, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE FROM institutions ORDER BY name LIMIT 200"
 	var params []any
 	if a.mode == "production" && !a.system() {
 		query = `SELECT i.id,i.code,i.name,i.is_active,
@@ -298,7 +309,8 @@ func (s service) institutions(c *gin.Context) {
    COALESCE(MAX(p.permission_code='reports.draft'),FALSE),
    COALESCE(MAX(p.permission_code='research.verify'),FALSE),
    COALESCE(MAX(p.permission_code='research.review'),FALSE),
-   COALESCE(MAX(p.permission_code='research.decide'),FALSE)
+   COALESCE(MAX(p.permission_code='research.decide'),FALSE),
+   COALESCE(MAX(p.permission_code='funding.approve'),FALSE)
    FROM institutions i JOIN memberships m ON m.institution_id=i.id
    LEFT JOIN effective_membership_permissions p ON p.institution_id=i.id AND p.user_id=m.user_id
    WHERE m.user_id=? AND m.is_active AND i.is_active
@@ -312,27 +324,30 @@ func (s service) institutions(c *gin.Context) {
 	}
 	defer rows.Close()
 	type institution struct {
-		ID              int64  `json:"id"`
-		Code            string `json:"code"`
-		Name            string `json:"name"`
-		Active          bool   `json:"active"`
-		CanRead         bool   `json:"canRead"`
-		CanAudit        bool   `json:"canAudit"`
-		CanMasterRead   bool   `json:"canMasterRead"`
-		CanMasterManage bool   `json:"canMasterManage"`
-		CanGrantRead    bool   `json:"canGrantRead"`
-		CanResearch     bool   `json:"canResearch"`
-		CanCommunity    bool   `json:"canCommunity"`
-		CanDocuments    bool   `json:"canDocuments"`
-		CanReports      bool   `json:"canReports"`
-		CanVerify       bool   `json:"canVerify"`
-		CanReview       bool   `json:"canReview"`
-		CanDecide       bool   `json:"canDecide"`
+		ID                int64  `json:"id"`
+		Code              string `json:"code"`
+		Name              string `json:"name"`
+		Active            bool   `json:"active"`
+		CanRead           bool   `json:"canRead"`
+		CanAudit          bool   `json:"canAudit"`
+		CanMasterRead     bool   `json:"canMasterRead"`
+		CanMasterManage   bool   `json:"canMasterManage"`
+		CanGrantRead      bool   `json:"canGrantRead"`
+		CanResearch       bool   `json:"canResearch"`
+		CanCommunity      bool   `json:"canCommunity"`
+		CanDocuments      bool   `json:"canDocuments"`
+		CanReports        bool   `json:"canReports"`
+		CanVerify         bool   `json:"canVerify"`
+		CanReview         bool   `json:"canReview"`
+		CanDecide         bool   `json:"canDecide"`
+		CanApproveFunding bool   `json:"canApproveFunding"`
+		CanContracts      bool   `json:"canContracts"`
+		CanMonev          bool   `json:"canMonev"`
 	}
 	records := []institution{}
 	for rows.Next() {
 		var item institution
-		if rows.Scan(&item.ID, &item.Code, &item.Name, &item.Active, &item.CanRead, &item.CanAudit, &item.CanMasterRead, &item.CanMasterManage, &item.CanGrantRead, &item.CanResearch, &item.CanCommunity, &item.CanDocuments, &item.CanReports, &item.CanVerify, &item.CanReview, &item.CanDecide) != nil {
+		if rows.Scan(&item.ID, &item.Code, &item.Name, &item.Active, &item.CanRead, &item.CanAudit, &item.CanMasterRead, &item.CanMasterManage, &item.CanGrantRead, &item.CanResearch, &item.CanCommunity, &item.CanDocuments, &item.CanReports, &item.CanVerify, &item.CanReview, &item.CanDecide, &item.CanApproveFunding) != nil {
 			c.Status(503)
 			return
 		}
@@ -344,6 +359,25 @@ func (s service) institutions(c *gin.Context) {
 	if rows.Err() != nil {
 		c.Status(503)
 		return
+	}
+	rows.Close()
+	var ownerModules map[int64]lecturerProjectModules
+	for _, item := range records {
+		if item.CanResearch && !item.CanVerify && !item.CanDecide && a.mode == "production" {
+			ownerModules, err = s.lecturerProjectAvailability(c.Request.Context(), a.ID, 0)
+			if err != nil {
+				c.Status(503)
+				return
+			}
+			break
+		}
+	}
+	for i := range records {
+		item := &records[i]
+		manager := a.system() || (a.mode == "production" && (item.CanVerify || item.CanDecide))
+		owner := ownerModules[item.ID]
+		item.CanContracts = item.Active && (manager || (item.CanResearch && owner.contracts))
+		item.CanMonev = item.Active && (manager || (item.CanResearch && owner.monev))
 	}
 	c.JSON(200, gin.H{"items": records, "system": a.system(), "mode": a.mode, "role": a.role})
 }

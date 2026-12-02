@@ -1,5 +1,6 @@
 "use client";
 
+import { ReviewerAccountEditor, reviewerLoginLabels } from "./reviewer-account";
 import { LecturerAccountsPanel } from "./lecturer-accounts";
 import { jafungOptions } from "../pengaturan/lecturer-profile";
 
@@ -7,7 +8,8 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { confirmRemoval, workspaceToastOptions } from "../confirm-removal";
@@ -38,7 +40,7 @@ const officialPositionLabels: Record<string, string> = {
 type Kind = keyof typeof datasets;
 type Dataset = { name: string; parent?: string; relation?: string; required?: boolean; contact?: boolean; phone?: boolean; program?: boolean; position?: boolean; codeLabel?: string };
 type Institution = { id: number; name: string; canMasterRead: boolean; canMasterManage: boolean };
-type Row = { id: number; code: string; name: string; active: boolean; parentId: number | null; parentName: string; email: string; phone?: string; nuptk?: string; jafung?: string; program?: string; position?: string; signatureTitle?: string };
+type Row = { id: number; code: string; name: string; active: boolean; parentId: number | null; parentName: string; email: string; phone?: string; nuptk?: string; jafung?: string; program?: string; position?: string; signatureTitle?: string; userId?: number; loginEmail?: string; reviewerLoginStatus?: string };
 type Rows = { items: Row[]; next: number };
 type Mode = "production" | "trial-admin" | "trial-reader";
 
@@ -72,6 +74,7 @@ export function MasterDataPanel({ initialKind }: { initialKind?: string }) {
   const [parents, setParents] = useState<Row[]>([]);
   const [officialUnits, setOfficialUnits] = useState<{ studyPrograms: Row[]; faculties: Row[] }>({ studyPrograms: [], faculties: [] });
   const [officialPos, setOfficialPos] = useState("kaprodi");
+  const [reviewerAccount, setReviewerAccount] = useState<Row>();
   const [edit, setEdit] = useState<Row>();
   const [adding, setAdding] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -145,6 +148,7 @@ export function MasterDataPanel({ initialKind }: { initialKind?: string }) {
   }, [collection, dataset.position, institution, selected?.canMasterManage]);
 
   function resetContext() {
+    setReviewerAccount(undefined);
     setResult(undefined);
     setParents([]);
     setEdit(undefined);
@@ -255,7 +259,13 @@ export function MasterDataPanel({ initialKind }: { initialKind?: string }) {
           </select>
         </div>
       </div>
+      {system && mode === "production" && <Link href="/simp2m/akses" className={buttonVariants({ variant: "outline", size: "sm" })}>
+        Kelola Pengguna &amp; Role
+      </Link>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {kind === "reviewers" && reviewerAccount && (system || mode === "trial-admin") && <ReviewerAccountEditor key={`${collection}:${reviewerAccount.id}`}
+        endpoint={`${base}/institutions/${institution}`} reviewer={reviewerAccount}
+        onClose={() => setReviewerAccount(undefined)} onSaved={() => setRevision(value => value + 1)} />}
       {kind === "lecturers" && institution > 0 && <div role="group" aria-label="Tampilan data dosen" className="flex flex-wrap gap-2">
         <Button size="sm" variant={accountsView ? "outline" : "default"} aria-pressed={!accountsView} disabled={pending} onClick={() => setShowLecturerAccounts(false)}>Data Dosen</Button>
         <Button size="sm" variant={accountsView ? "default" : "outline"} aria-pressed={accountsView} disabled={pending || adding || !!edit} onClick={() => setShowLecturerAccounts(true)}>Akun Login Dosen</Button>
@@ -346,11 +356,18 @@ export function MasterDataPanel({ initialKind }: { initialKind?: string }) {
           {result?.items.length === 0 && <p className="text-sm">Tidak ada data yang cocok.</p>}
           {!!result?.items.length && <div className="overflow-x-auto">
             <table className="workspace-table w-full text-left text-sm">
-              <thead><tr><th>{dataset.codeLabel ?? "Kode"}</th><th>Nama</th>{dataset.parent && <th>{dataset.relation}</th>}{dataset.position && <><th>Jabatan pada dokumen</th><th>Unit (Prodi/Fakultas)</th></>}{dataset.phone && <th>Nomor HP</th>}{dataset.program && <th>Program</th>}<th>Status</th>{selected?.canMasterManage && <th>Aksi</th>}</tr></thead>
+              <thead><tr><th>{dataset.codeLabel ?? "Kode"}</th><th>Nama</th>{dataset.parent && <th>{dataset.relation}</th>}{dataset.position && <><th>Jabatan pada dokumen</th><th>Unit (Prodi/Fakultas)</th></>}{dataset.phone && <th>Nomor HP</th>}{dataset.program && <th>Program</th>}{kind === "reviewers" && <th scope="col">Akun Login</th>}<th>Status</th>{selected?.canMasterManage && <th>Aksi</th>}</tr></thead>
               <tbody>{result.items.map(row => <tr key={row.id}>
-                <td className="break-words">{row.code}</td><td className="break-words">{row.name}</td>{dataset.parent && <td>{row.parentName || "–"}</td>}{dataset.position && <><td>{row.signatureTitle || (officialPositionLabels[row.position ?? ""] ?? (row.position || "–"))}</td><td>{row.parentName || "Institusi"}</td></>}{dataset.phone && <td className="break-words">{row.phone || "–"}</td>}{dataset.program && <td>{row.program === "community" ? "Pengabdian (PKM)" : "Penelitian"}</td>}<td><span className="workspace-status" data-active={row.active}>{row.active ? "Aktif" : "Nonaktif"}</span></td>
+                <td className="break-words">{row.code}</td><td className="break-words">{row.name}</td>{dataset.parent && <td>{row.parentName || "–"}</td>}{dataset.position && <><td>{row.signatureTitle || (officialPositionLabels[row.position ?? ""] ?? (row.position || "–"))}</td><td>{row.parentName || "Institusi"}</td></>}{dataset.phone && <td className="break-words">{row.phone || "–"}</td>}{dataset.program && <td>{row.program === "community" ? "Pengabdian (PKM)" : "Penelitian"}</td>}{kind === "reviewers" && <td>
+                  <span>{reviewerLoginLabels[row.reviewerLoginStatus ?? ""] ?? "–"}</span>
+                  {(row.loginEmail || row.email) && <p className="text-xs text-muted-foreground wrap-anywhere">{row.loginEmail || row.email}</p>}
+                </td>}<td><span className="workspace-status" data-active={row.active}>{row.active ? "Aktif" : "Nonaktif"}</span></td>
                 {selected?.canMasterManage && <td><div className="flex flex-wrap gap-1.5">
                   <Button data-action-tone="edit" type="button" variant="outline" size="sm" aria-label={`Ubah ${row.name}`} disabled={pending} onClick={() => { setAdding(false); setOfficialPos(row.position || "kaprodi"); setEdit(row); }}><Pencil size={15} aria-hidden="true" /> Ubah</Button>
+                  {kind === "reviewers" && row.active && (system || mode === "trial-admin") &&
+                    <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => {
+                      setAdding(false); setEdit(undefined); setReviewerAccount(row);
+                    }}>{row.userId ? "Kelola Akun" : "Tautkan / Buat Akun"}</Button>}
                   {row.active && <Button data-action-tone="danger" type="button" variant="ghost" size="icon-sm" className="text-destructive" title="Hapus" aria-label={`Hapus ${row.name}`} disabled={pending} onClick={() => void remove(row)}><Trash2 size={15} aria-hidden="true" /></Button>}
                 </div></td>}
               </tr>)}</tbody>

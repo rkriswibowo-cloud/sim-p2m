@@ -17,32 +17,38 @@ import (
 const communityDraft = "community.draft"
 
 type communityData struct {
-	Partner      string              `json:"partner"`
-	Location     string              `json:"location"`
-	Need         string              `json:"need"`
-	Plan         string              `json:"plan"`
-	Outcome      string              `json:"outcome"`
-	Budget       string              `json:"budget"`
-	Audience     string              `json:"audience"`
-	Indicator    string              `json:"indicator"`
-	StartsOn     string              `json:"startsOn"`
-	EndsOn       string              `json:"endsOn"`
-	Introduction string              `json:"introduction"`
-	Solution     string              `json:"solution"`
-	Technology   string              `json:"technology"`
-	References   string              `json:"references"`
-	Schedule     []communitySchedule `json:"schedule"`
-	Costs        []communityCost     `json:"costs"`
-	Targets      []communityTarget   `json:"targets"`
-	Team         string              `json:"team"`
-	Members      []memberInput       `json:"members"`
-	Students     []studentInput      `json:"students"`
-	LocationMap  string              `json:"locationMap"`
+	PartnerStatement      *communityPartnerStatement `json:"partnerStatement,omitempty"`
+	ChairExpertise        string                     `json:"chairExpertise,omitempty"`
+	ChairHours            int                        `json:"chairHours,omitempty"`
+	PartnerRepresentative string                     `json:"partnerRepresentative,omitempty"`
+	PartnerIdentifier     string                     `json:"partnerIdentifier,omitempty"`
+	Partner               string                     `json:"partner"`
+	Location              string                     `json:"location"`
+	Need                  string                     `json:"need"`
+	Plan                  string                     `json:"plan"`
+	Outcome               string                     `json:"outcome"`
+	Budget                string                     `json:"budget"`
+	Audience              string                     `json:"audience"`
+	Indicator             string                     `json:"indicator"`
+	StartsOn              string                     `json:"startsOn"`
+	EndsOn                string                     `json:"endsOn"`
+	Introduction          string                     `json:"introduction"`
+	Solution              string                     `json:"solution"`
+	Technology            string                     `json:"technology"`
+	References            string                     `json:"references"`
+	Schedule              []communitySchedule        `json:"schedule"`
+	Costs                 []communityCost            `json:"costs"`
+	Targets               []communityTarget          `json:"targets"`
+	Team                  string                     `json:"team"`
+	Members               []memberInput              `json:"members"`
+	Students              []studentInput             `json:"students"`
+	LocationMap           string                     `json:"locationMap"`
 }
 
 type communityChairDetails struct {
 	ID      int64  `json:"id"`
 	Name    string `json:"name"`
+	Code    string `json:"code"`
 	Nuptk   string `json:"nuptk"`
 	Program string `json:"program"`
 	Faculty string `json:"faculty"`
@@ -57,14 +63,14 @@ func communityChair(ctx context.Context, db interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, a actor) (communityChairDetails, error) {
 	chair := communityChairDetails{Name: a.Name, Email: a.Email}
-	err := db.QueryRowContext(ctx, `SELECT l.id,l.name,COALESCE(l.nuptk,''),COALESCE(sp.name,''),COALESCE(f.name,''),
+	err := db.QueryRowContext(ctx, `SELECT l.id,l.name,l.code,COALESCE(l.nuptk,''),COALESCE(sp.name,''),COALESCE(f.name,''),
  COALESCE(l.phone,''),COALESCE(NULLIF(l.email,''),?),COALESCE(sp.id,0),COALESCE(f.id,0)
  FROM lecturers l
  LEFT JOIN study_programs sp ON sp.institution_id=l.institution_id AND sp.id=l.parent_id
  LEFT JOIN faculties f ON f.institution_id=sp.institution_id AND f.id=sp.parent_id
  WHERE l.institution_id=? AND l.is_active AND (l.user_id=? OR (l.user_id IS NULL AND l.email=?))
  ORDER BY (l.user_id IS NOT NULL) DESC,l.id LIMIT 1`, a.Email, a.tenant, a.ID, a.Email).
-		Scan(&chair.ID, &chair.Name, &chair.Nuptk, &chair.Program, &chair.Faculty, &chair.Phone, &chair.Email, &chair.studyProgramID, &chair.facultyID)
+		Scan(&chair.ID, &chair.Name, &chair.Code, &chair.Nuptk, &chair.Program, &chair.Faculty, &chair.Phone, &chair.Email, &chair.studyProgramID, &chair.facultyID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return chair, nil
 	}
@@ -178,7 +184,7 @@ const communityGrantJoins = ` FROM grant_scheme_versions v
  JOIN schemes s ON s.institution_id=v.institution_id AND s.id=v.scheme_id`
 
 func (s service) communityGrantOptions(c *gin.Context, a actor) {
-	rows, err := s.db.QueryContext(c.Request.Context(), `SELECT v.id,v.scheme_name,p.name,p.proposal_year,CAST(v.budget_idr AS CHAR)`+
+	rows, err := s.db.QueryContext(c.Request.Context(), `SELECT v.id,v.scheme_name,p.name,p.proposal_year,CAST(v.budget_idr AS CHAR),v.community_template`+
 		communityGrantJoins+` WHERE v.institution_id=? AND`+selectableCommunityGrant+
 		` ORDER BY p.proposal_year DESC,p.opens_at DESC,v.scheme_name,v.id DESC`, a.tenant)
 	if err != nil {
@@ -187,16 +193,17 @@ func (s service) communityGrantOptions(c *gin.Context, a actor) {
 	}
 	defer rows.Close()
 	type option struct {
-		ID     int64  `json:"id"`
-		Scheme string `json:"scheme"`
-		Period string `json:"period"`
-		Year   int    `json:"year"`
-		Budget string `json:"budget"`
+		CommunityTemplate string `json:"communityTemplate"`
+		ID                int64  `json:"id"`
+		Scheme            string `json:"scheme"`
+		Period            string `json:"period"`
+		Year              int    `json:"year"`
+		Budget            string `json:"budget"`
 	}
 	items := []option{}
 	for rows.Next() {
 		var item option
-		if err := rows.Scan(&item.ID, &item.Scheme, &item.Period, &item.Year, &item.Budget); err != nil {
+		if err := rows.Scan(&item.ID, &item.Scheme, &item.Period, &item.Year, &item.Budget, &item.CommunityTemplate); err != nil {
 			c.Status(503)
 			return
 		}
@@ -212,7 +219,10 @@ func (s service) communityGrantOptions(c *gin.Context, a actor) {
 func (s service) listCommunity(c *gin.Context, a actor) {
 	rows, err := s.db.QueryContext(c.Request.Context(), `SELECT d.id,d.title,d.payload,d.revision,d.updated_at,d.grant_version_id,
  COALESCE(v.scheme_name,''),COALESCE(p.name,''),COALESCE(CAST(v.budget_idr AS CHAR),''),COALESCE(p.proposal_year,0),d.submitted_at,
- COALESCE(p.allow_daily_journal,FALSE),COALESCE(p.allow_final_report,FALSE)
+ COALESCE(p.allow_daily_journal,FALSE) AND (NOT d.funding_required_for_reporting OR d.funding_decision='funded'),
+ COALESCE(p.allow_final_report,FALSE) AND (NOT d.funding_required_for_reporting OR d.funding_decision='funded'),COALESCE(v.community_template,'general'),
+ d.selection_status,d.selection_note,d.funding_decision,CAST(d.approved_budget_idr AS CHAR),d.funding_required_for_reporting,
+ COALESCE((SELECT f.note FROM funding_recommendations f WHERE f.institution_id=d.institution_id AND f.program='community' AND f.proposal_id=d.id AND f.state='approved' ORDER BY f.id DESC LIMIT 1),'')
  FROM community_proposals d LEFT JOIN grant_scheme_versions v ON v.institution_id=d.institution_id AND v.id=d.grant_version_id
  LEFT JOIN grant_periods p ON p.institution_id=v.institution_id AND p.id=v.period_id
  WHERE d.institution_id=? AND d.owner_user_id=? AND d.is_active ORDER BY d.updated_at DESC,d.id DESC`, a.tenant, a.ID)
@@ -222,25 +232,32 @@ func (s service) listCommunity(c *gin.Context, a actor) {
 	}
 	defer rows.Close()
 	type draft struct {
-		ID             int64         `json:"id"`
-		Title          string        `json:"title"`
-		Data           communityData `json:"data"`
-		Revision       int           `json:"revision"`
-		UpdatedAt      time.Time     `json:"updatedAt"`
-		GrantVersionID *int64        `json:"grantVersionId"`
-		Scheme         string        `json:"scheme"`
-		Period         string        `json:"period"`
-		GrantBudget    string        `json:"grantBudget"`
-		ProposalYear   int           `json:"proposalYear"`
-		SubmittedAt    *time.Time    `json:"submittedAt"`
-		AllowJournal   bool          `json:"allowJournal"`
-		AllowFinal     bool          `json:"allowFinal"`
+		SelectionStatus   string        `json:"selectionStatus"`
+		SelectionNote     string        `json:"selectionNote"`
+		FundingDecision   string        `json:"fundingDecision"`
+		ApprovedBudget    *string       `json:"approvedBudget"`
+		FundingRequired   bool          `json:"fundingRequired"`
+		FundingNote       string        `json:"fundingNote"`
+		CommunityTemplate string        `json:"communityTemplate"`
+		ID                int64         `json:"id"`
+		Title             string        `json:"title"`
+		Data              communityData `json:"data"`
+		Revision          int           `json:"revision"`
+		UpdatedAt         time.Time     `json:"updatedAt"`
+		GrantVersionID    *int64        `json:"grantVersionId"`
+		Scheme            string        `json:"scheme"`
+		Period            string        `json:"period"`
+		GrantBudget       string        `json:"grantBudget"`
+		ProposalYear      int           `json:"proposalYear"`
+		SubmittedAt       *time.Time    `json:"submittedAt"`
+		AllowJournal      bool          `json:"allowJournal"`
+		AllowFinal        bool          `json:"allowFinal"`
 	}
 	items := []draft{}
 	for rows.Next() {
 		var item draft
 		var raw []byte
-		if rows.Scan(&item.ID, &item.Title, &raw, &item.Revision, &item.UpdatedAt, &item.GrantVersionID, &item.Scheme, &item.Period, &item.GrantBudget, &item.ProposalYear, &item.SubmittedAt, &item.AllowJournal, &item.AllowFinal) != nil || json.Unmarshal(raw, &item.Data) != nil {
+		if rows.Scan(&item.ID, &item.Title, &raw, &item.Revision, &item.UpdatedAt, &item.GrantVersionID, &item.Scheme, &item.Period, &item.GrantBudget, &item.ProposalYear, &item.SubmittedAt, &item.AllowJournal, &item.AllowFinal, &item.CommunityTemplate, &item.SelectionStatus, &item.SelectionNote, &item.FundingDecision, &item.ApprovedBudget, &item.FundingRequired, &item.FundingNote) != nil || json.Unmarshal(raw, &item.Data) != nil {
 			c.Status(503)
 			return
 		}
@@ -269,6 +286,8 @@ func (s service) saveCommunity(c *gin.Context, a actor) {
 	input.Title = strings.TrimSpace(input.Title)
 	data := &input.Data
 	data.Budget = strings.TrimSpace(data.Budget)
+	data.PartnerRepresentative = strings.TrimSpace(data.PartnerRepresentative)
+	data.PartnerIdentifier = strings.TrimSpace(data.PartnerIdentifier)
 	if len(data.Members) > 3 || len(data.Students) > 50 {
 		c.JSON(400, gin.H{"message": "Pilih maksimal 3 anggota dosen dan 50 mahasiswa."})
 		return
@@ -308,12 +327,6 @@ func (s service) saveCommunity(c *gin.Context, a actor) {
 		c.JSON(400, gin.H{"message": "Jadwal maksimal 30 kegiatan dan daftar pustaka maksimal 12.000 karakter."})
 		return
 	}
-	for i, row := range data.Schedule {
-		if strings.TrimSpace(row.Activity) == "" || utf8.RuneCountInString(row.Activity) > 300 || row.From < 1 || row.To < row.From || row.To > 8 {
-			c.JSON(400, gin.H{"message": fmt.Sprintf("Periksa nama kegiatan dan rentang bulan 1 sampai 8 pada baris jadwal %d.", i+1)})
-			return
-		}
-	}
 	for _, date := range []string{data.StartsOn, data.EndsOn} {
 		if date != "" {
 			if _, err := time.Parse(time.DateOnly, date); err != nil {
@@ -327,31 +340,39 @@ func (s service) saveCommunity(c *gin.Context, a actor) {
 		return
 	}
 	if input.Title == "" || utf8.RuneCountInString(input.Title) > 300 ||
-		utf8.RuneCountInString(data.Partner) > 200 || utf8.RuneCountInString(data.Location) > 300 ||
+		utf8.RuneCountInString(data.Partner) > 200 || utf8.RuneCountInString(data.PartnerRepresentative) > 200 || utf8.RuneCountInString(data.PartnerIdentifier) > 64 || utf8.RuneCountInString(data.Location) > 300 || utf8.RuneCountInString(data.ChairExpertise) > 200 || data.ChairHours < 0 || data.ChairHours > 168 ||
 		utf8.RuneCountInString(data.Audience) > 300 || utf8.RuneCountInString(data.Indicator) > 3000 ||
 		utf8.RuneCountInString(data.Outcome) > 3000 ||
 		(data.Budget != "" && (len(data.Budget) > 15 || strings.Trim(data.Budget, "0123456789") != "")) {
 		c.JSON(400, gin.H{"error": "validation", "message": "Periksa judul, panjang isian, dan estimasi anggaran dalam rupiah."})
 		return
 	}
-	raw, err := json.Marshal(input.Data)
-	if err != nil {
-		c.Status(503)
-		return
-	}
+	data.PartnerStatement = nil
 	s.change(c, a, "community.draft.save", func(ctx context.Context, tx *sql.Tx) (int64, error) {
 		var current sql.NullInt64
+		var submitted bool
 		if !creating {
-			if err := lockCommunity(ctx, tx, a, id, input.Revision); err != nil {
+			var err error
+			submitted, err = lockCommunityEditable(ctx, tx, a, id, input.Revision)
+			if err != nil {
 				return 0, err
 			}
-			if err := tx.QueryRowContext(ctx, "SELECT grant_version_id FROM community_proposals WHERE id=?", id).Scan(&current); err != nil {
+			var stored []byte
+			if err := tx.QueryRowContext(ctx, "SELECT grant_version_id,payload FROM community_proposals WHERE id=?", id).Scan(&current, &stored); err != nil {
 				return 0, err
 			}
+			var saved communityData
+			if err := json.Unmarshal(stored, &saved); err != nil {
+				return 0, err
+			}
+			data.PartnerStatement = saved.PartnerStatement
 		}
 		selected := current
 		if input.GrantVersionID != nil {
 			selected = sql.NullInt64{Int64: *input.GrantVersionID, Valid: *input.GrantVersionID != 0}
+		}
+		if submitted && selected != current {
+			return 0, fmt.Errorf("%w: skema usulan revisi tidak dapat diganti", invalidProposal)
 		}
 		if !selected.Valid {
 			var available bool
@@ -375,6 +396,22 @@ func (s service) saveCommunity(c *gin.Context, a actor) {
 				return 0, err
 			}
 		}
+		template := communityGeneral
+		if selected.Valid {
+			if err := tx.QueryRowContext(ctx, "SELECT community_template FROM grant_scheme_versions WHERE institution_id=? AND id=?", a.tenant, selected.Int64).Scan(&template); err != nil {
+				return 0, err
+			}
+		}
+		last, unit := 8, "bulan"
+		if template == communitySisterSchool {
+			last, unit = 12, "minggu"
+			if len(data.Members) > 2 {
+				return 0, fmt.Errorf("%w: pilih maksimal 2 anggota dosen untuk Sister School", invalidProposal)
+			}
+		}
+		if err := validateCommunitySchedule(data.Schedule, last, unit); err != nil {
+			return 0, err
+		}
 		if len(data.Members) > 0 || len(data.Students) > 0 {
 			chair, err := communityChair(ctx, tx, a)
 			if err != nil {
@@ -394,6 +431,10 @@ func (s service) saveCommunity(c *gin.Context, a actor) {
 				return 0, err
 			}
 		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return 0, err
+		}
 		if creating {
 			result, err := tx.ExecContext(ctx, "INSERT INTO community_proposals (institution_id,owner_user_id,title,payload,grant_version_id) VALUES (?,?,?,?,?)", a.tenant, a.ID, input.Title, string(raw), selected)
 			if err != nil {
@@ -401,7 +442,7 @@ func (s service) saveCommunity(c *gin.Context, a actor) {
 			}
 			return result.LastInsertId()
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE community_proposals SET title=?,payload=?,grant_version_id=?,revision=revision+1 WHERE id=?", input.Title, string(raw), selected, id)
+		_, err = tx.ExecContext(ctx, "UPDATE community_proposals SET title=?,payload=?,grant_version_id=?,revision=revision+1 WHERE id=?", input.Title, string(raw), selected, id)
 		return id, err
 	})
 }
@@ -419,6 +460,20 @@ func lockCommunity(ctx context.Context, tx *sql.Tx, a actor, id int64, revision 
 	return nil
 }
 
+func lockCommunityEditable(ctx context.Context, tx *sql.Tx, a actor, id int64, revision int) (bool, error) {
+	var current int
+	var submitted bool
+	var selection string
+	if err := tx.QueryRowContext(ctx, `SELECT revision,submitted_at IS NOT NULL,selection_status FROM community_proposals
+ WHERE institution_id=? AND owner_user_id=? AND id=? AND is_active FOR UPDATE`, a.tenant, a.ID, id).Scan(&current, &submitted, &selection); err != nil {
+		return false, err
+	}
+	if current != revision || (submitted && selection != "admin_revision") {
+		return false, staleProposal
+	}
+	return submitted, nil
+}
+
 func (s service) archiveCommunity(c *gin.Context, a actor) {
 	id := target(c)
 	var input struct{ Revision int }
@@ -433,4 +488,16 @@ func (s service) archiveCommunity(c *gin.Context, a actor) {
 		_, err := tx.ExecContext(ctx, "UPDATE community_proposals SET is_active=FALSE,revision=revision+1 WHERE id=?", id)
 		return id, err
 	})
+}
+
+func validateCommunitySchedule(schedule []communitySchedule, last int, unit string) error {
+	if len(schedule) > 30 {
+		return fmt.Errorf("%w: jadwal maksimal 30 kegiatan", invalidProposal)
+	}
+	for i, row := range schedule {
+		if strings.TrimSpace(row.Activity) == "" || utf8.RuneCountInString(row.Activity) > 300 || row.From < 1 || row.To < row.From || row.To > last {
+			return fmt.Errorf("%w: periksa nama kegiatan dan rentang %s 1 sampai %d pada baris jadwal %d", invalidProposal, unit, last, i+1)
+		}
+	}
+	return nil
 }

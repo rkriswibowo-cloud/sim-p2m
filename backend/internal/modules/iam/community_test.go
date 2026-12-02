@@ -21,3 +21,21 @@ func TestCommunityBudget(t *testing.T) {
 		t.Fatal("out-of-range total accepted")
 	}
 }
+
+func TestValidateCommunitySchedule(t *testing.T) {
+	schedule := []communitySchedule{{Activity: "Pelatihan", From: 8, To: 12}}
+	if err := validateCommunitySchedule(schedule, 12, "minggu"); err != nil {
+		t.Fatalf("minggu ke-12 harus valid untuk proposal Sister School: %v", err)
+	}
+	if err := validateCommunitySchedule(schedule, 8, "bulan"); err == nil {
+		t.Fatal("rentang proposal Sister School tidak boleh diterima sebagai jadwal bulanan")
+	}
+	schedule[0].To = 8
+	if err := validateCommunitySchedule(schedule, 8, "bulan"); err != nil {
+		t.Fatalf("bulan ke-8 harus valid: %v", err)
+	}
+	schedule[0].From = 0
+	if err := validateCommunitySchedule(schedule, 12, "minggu"); err == nil {
+		t.Fatal("minggu ke-0 tidak boleh diterima")
+	}
+}

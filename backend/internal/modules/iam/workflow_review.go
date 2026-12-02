@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 
@@ -253,7 +252,7 @@ func (s service) listWorkflowProposals(c *gin.Context, a actor) {
 		}
 	}
 
-	reviewers, err := s.grantChoices(ctx, a.tenant, "SELECT id, CONCAT(name,' · ',code) FROM reviewers WHERE institution_id=? AND is_active ORDER BY name")
+	reviewers, err := s.grantChoices(ctx, a.tenant, "SELECT r.id, CONCAT(r.name,' · ',r.code) FROM reviewers r"+reviewerLoginEligible+" ORDER BY r.name")
 	if err != nil {
 		c.Status(503)
 		return
@@ -309,16 +308,34 @@ func (s service) transitionProposal(c *gin.Context, a actor) {
 	s.change(c, a, "research.workflow.transition", func(ctx context.Context, tx *sql.Tx) (int64, error) {
 		var fromStatus, status string
 		var rev int
-		err := tx.QueryRowContext(ctx, "SELECT status, workflow_status, revision FROM research_proposals WHERE institution_id=? AND id=? FOR UPDATE",
-			a.tenant, id).Scan(&status, &fromStatus, &rev)
+		var owner int64
+		var decision string
+		err := tx.QueryRowContext(ctx, "SELECT status, workflow_status, revision, owner_user_id, funding_decision FROM research_proposals WHERE institution_id=? AND id=? FOR UPDATE",
+			a.tenant, id).Scan(&status, &fromStatus, &rev, &owner, &decision)
 		if err != nil {
 			return 0, err
 		}
 		if status != "submitted" || rev != input.Revision {
 			return 0, staleProposal
 		}
+		if owner == a.ID {
+			return 0, forbidden
+		}
+		if err := ensureSelectionEditable(ctx, tx, a.tenant, "research", id, decision); err != nil {
+			return 0, err
+		}
 		if !allowedTransitions[fromStatus][to] {
 			return 0, fmt.Errorf("%w: transisi dari %s ke %s tidak valid", invalidProposal, fromStatus, to)
+		}
+		if to == "review_completed" {
+			var reviewed bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM proposal_reviews
+ WHERE institution_id=? AND proposal_id=?)`, a.tenant, id).Scan(&reviewed); err != nil {
+				return 0, err
+			}
+			if !reviewed {
+				return 0, fmt.Errorf("%w: minimal satu hasil review harus tercatat", invalidProposal)
+			}
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE research_proposals SET workflow_status=?, revision=revision+1 WHERE id=?", to, id); err != nil {
 			return 0, err
@@ -354,17 +371,28 @@ func (s service) assignReviewer(c *gin.Context, a actor) {
 	s.change(c, a, "research.reviewer.assign", func(ctx context.Context, tx *sql.Tx) (int64, error) {
 		var status, wf string
 		var rev int
-		err := tx.QueryRowContext(ctx, "SELECT status, workflow_status, revision FROM research_proposals WHERE institution_id=? AND id=? FOR UPDATE",
-			a.tenant, id).Scan(&status, &wf, &rev)
+		var owner int64
+		var decision string
+		err := tx.QueryRowContext(ctx, "SELECT status, workflow_status, revision, owner_user_id, funding_decision FROM research_proposals WHERE institution_id=? AND id=? FOR UPDATE",
+			a.tenant, id).Scan(&status, &wf, &rev, &owner, &decision)
 		if err != nil {
 			return 0, err
 		}
 		if status != "submitted" || (wf != "admin_verified" && wf != "under_review") {
 			return 0, fmt.Errorf("%w: usulan harus berstatus lolos administrasi sebelum ditugaskan ke reviewer", invalidProposal)
 		}
-		var active bool
-		if err := tx.QueryRowContext(ctx, "SELECT is_active FROM reviewers WHERE institution_id=? AND id=?", a.tenant, input.ReviewerID).Scan(&active); err != nil || !active {
-			return 0, fmt.Errorf("%w: reviewer tidak aktif atau tidak ditemukan di institusi", invalidProposal)
+		if owner == a.ID {
+			return 0, forbidden
+		}
+		if err := ensureSelectionEditable(ctx, tx, a.tenant, "research", id, decision); err != nil {
+			return 0, err
+		}
+		eligible, err := lockReadyReviewer(ctx, tx, a.tenant, input.ReviewerID, false, owner)
+		if err != nil {
+			return 0, err
+		}
+		if !eligible {
+			return 0, fmt.Errorf("%w: reviewer memerlukan akun aktif dan izin review, serta tidak boleh menjadi pemilik usulan", invalidProposal)
 		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO proposal_reviewer_assignments (institution_id, proposal_id, reviewer_id, blind_review, due_date, assigned_by)
  VALUES (?,?,?,?,?,?)`, a.tenant, id, input.ReviewerID, input.BlindReview, dueDate, a.ID)
@@ -407,10 +435,6 @@ func (s service) removeReviewerAssignment(c *gin.Context, a actor) {
 }
 
 func (s service) listMyReviews(c *gin.Context, a actor) {
-	if strings.TrimSpace(a.Email) == "" {
-		c.JSON(200, []myReviewAssignment{})
-		return
-	}
 	ctx := c.Request.Context()
 	rows, err := s.db.QueryContext(ctx, `SELECT a.id, a.proposal_id, p.title, v.scheme_name, g.name, u.display_name,
  CAST(p.budget_idr AS CHAR), p.workflow_status, a.blind_review, COALESCE(DATE_FORMAT(a.due_date,'%Y-%m-%d'),''), a.status, a.conflict_note, p.payload,
@@ -422,8 +446,8 @@ func (s service) listMyReviews(c *gin.Context, a actor) {
  JOIN grant_periods g ON g.institution_id=v.institution_id AND g.id=v.period_id
  JOIN users u ON u.id=p.owner_user_id
  LEFT JOIN proposal_reviews r ON r.assignment_id=a.id
- WHERE a.institution_id=? AND rv.email=? AND rv.is_active AND p.status='submitted'
- ORDER BY (a.status='assigned') DESC, a.id DESC`, a.tenant, a.Email)
+ WHERE a.institution_id=? AND rv.user_id=? AND rv.is_active AND p.owner_user_id<>rv.user_id AND p.status='submitted'
+ ORDER BY (a.status='assigned') DESC, a.id DESC`, a.tenant, a.ID)
 	if err != nil {
 		c.Status(503)
 		return
@@ -501,7 +525,8 @@ func (s service) respondReviewAssignment(c *gin.Context, a actor) {
 		var curStatus string
 		err := tx.QueryRowContext(ctx, `SELECT a.status FROM proposal_reviewer_assignments a
  JOIN reviewers rv ON rv.institution_id=a.institution_id AND rv.id=a.reviewer_id
- WHERE a.institution_id=? AND a.id=? AND rv.email=? FOR UPDATE`, a.tenant, assignmentID, a.Email).Scan(&curStatus)
+ JOIN research_proposals p ON p.institution_id=a.institution_id AND p.id=a.proposal_id
+ WHERE a.institution_id=? AND a.id=? AND rv.user_id=? AND rv.is_active AND p.owner_user_id<>rv.user_id FOR UPDATE`, a.tenant, assignmentID, a.ID).Scan(&curStatus)
 		if err != nil {
 			return 0, err
 		}
@@ -550,11 +575,28 @@ func (s service) submitReview(c *gin.Context, a actor) {
 	total := math.Round((input.ScoreRelevance*0.25+input.ScoreMethod*0.30+input.ScoreNovelty*0.25+input.ScoreBudget*0.20)*100) / 100
 
 	s.change(c, a, "research.review.submit", func(ctx context.Context, tx *sql.Tx) (int64, error) {
+		var proposalID int64
+		if err := tx.QueryRowContext(ctx, `SELECT a.proposal_id FROM proposal_reviewer_assignments a
+ JOIN reviewers r ON r.institution_id=a.institution_id AND r.id=a.reviewer_id
+ WHERE a.institution_id=? AND a.id=? AND r.user_id=? AND r.is_active`, a.tenant, assignmentID, a.ID).Scan(&proposalID); err != nil {
+			return 0, err
+		}
+		var decision string
+		var owner int64
+		if err := tx.QueryRowContext(ctx, "SELECT owner_user_id,funding_decision FROM research_proposals WHERE institution_id=? AND id=? FOR UPDATE", a.tenant, proposalID).Scan(&owner, &decision); err != nil {
+			return 0, err
+		}
+		if owner == a.ID {
+			return 0, forbidden
+		}
+		if err := ensureSelectionEditable(ctx, tx, a.tenant, "research", proposalID, decision); err != nil {
+			return 0, err
+		}
 		var propID, revID int64
 		var curStatus string
 		err := tx.QueryRowContext(ctx, `SELECT a.proposal_id, a.reviewer_id, a.status FROM proposal_reviewer_assignments a
  JOIN reviewers rv ON rv.institution_id=a.institution_id AND rv.id=a.reviewer_id
- WHERE a.institution_id=? AND a.id=? AND rv.email=? FOR UPDATE`, a.tenant, assignmentID, a.Email).Scan(&propID, &revID, &curStatus)
+ WHERE a.institution_id=? AND a.id=? AND rv.user_id=? AND rv.is_active FOR UPDATE`, a.tenant, assignmentID, a.ID).Scan(&propID, &revID, &curStatus)
 		if err != nil {
 			return 0, err
 		}
@@ -577,71 +619,6 @@ func (s service) submitReview(c *gin.Context, a actor) {
 		}
 		_, _ = res.LastInsertId()
 		return assignmentID, nil
-	})
-}
-
-func (s service) decideFunding(c *gin.Context, a actor) {
-	id := target(c)
-	var input struct {
-		Decision       string `json:"decision"`
-		ApprovedBudget string `json:"approvedBudget"`
-		Note           string `json:"note"`
-	}
-	if id < 1 || c.ShouldBindJSON(&input) != nil {
-		c.Status(400)
-		return
-	}
-	dec := strings.TrimSpace(input.Decision)
-	if dec != "funded" && dec != "not_funded" {
-		c.Status(400)
-		return
-	}
-	note := strings.TrimSpace(input.Note)
-	if len(note) > 500 {
-		note = note[:500]
-	}
-
-	var approvedBudget *uint64
-	if dec == "funded" {
-		rawBudget := strings.TrimSpace(input.ApprovedBudget)
-		if rawBudget == "" {
-			c.JSON(400, gin.H{"error": "validation", "message": "Nominal anggaran disetujui wajib diisi jika usulan didanai."})
-			return
-		}
-		val, err := strconv.ParseUint(rawBudget, 10, 64)
-		if err != nil || val == 0 {
-			c.JSON(400, gin.H{"error": "validation", "message": "Anggaran disetujui harus berupa bilangan bulat positif."})
-			return
-		}
-		approvedBudget = &val
-	}
-
-	s.change(c, a, "research.funding.decide", func(ctx context.Context, tx *sql.Tx) (int64, error) {
-		var status, wf string
-		var maxBudget uint64
-		var rev int
-		err := tx.QueryRowContext(ctx, `SELECT p.status, p.workflow_status, p.revision, v.budget_idr
- FROM research_proposals p
- JOIN grant_scheme_versions v ON v.institution_id=p.institution_id AND v.id=p.grant_version_id
- WHERE p.institution_id=? AND p.id=? FOR UPDATE`, a.tenant, id).Scan(&status, &wf, &rev, &maxBudget)
-		if err != nil {
-			return 0, err
-		}
-		if status != "submitted" || (wf != "review_completed" && wf != "admin_verified") {
-			return 0, fmt.Errorf("%w: keputusan pendanaan hanya dapat dilakukan setelah proses review selesai atau lolos administrasi", invalidProposal)
-		}
-		if approvedBudget != nil && *approvedBudget > maxBudget {
-			return 0, fmt.Errorf("%w: anggaran disetujui melampaui pagu maksimal skema", invalidProposal)
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE research_proposals SET funding_decision=?, approved_budget_idr=?, decision_note=?, decided_at=UTC_TIMESTAMP(6), decided_by=? WHERE id=?`,
-			dec, approvedBudget, note, a.ID, id); err != nil {
-			return 0, err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO proposal_approvals (institution_id, proposal_id, from_status, to_status, actor_user_id, role_name, note, revision)
- VALUES (?,?,?,?,?,?,?,?)`, a.tenant, id, wf, "decision:"+dec, a.ID, a.role, note, rev); err != nil {
-			return 0, err
-		}
-		return id, nil
 	})
 }
 

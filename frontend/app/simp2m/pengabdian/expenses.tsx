@@ -91,3 +91,17 @@ export function CommunityExpenses({ endpoint, entries, printing = false }: { end
     </section>}
   </div>;
 }
+
+export function CommunityFundingTotals({ budget, approved, entries }: { budget: string; approved?: string; entries: JournalEntry[] }) {
+  const realized = entries.reduce((total, entry) => total + BigInt(entry.amount), BigInt(0));
+  const difference = approved == null ? null : realized - BigInt(approved);
+  const totals = [
+    ["RAB Usulan", BigInt(budget || "0")], ["Dana Disetujui", approved == null ? null : BigInt(approved)],
+    ["Realisasi", realized], ["Selisih (Realisasi − Dana Disetujui)", difference],
+  ] as const;
+  return <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+    {totals.map(([label, value]) => <div key={label}>
+      <dt>{label}</dt><dd className="font-semibold tabular-nums">{value == null ? "—" : budgetFormat.format(value)}</dd>
+    </div>)}
+  </dl>;
+}

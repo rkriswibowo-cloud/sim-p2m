@@ -10,7 +10,7 @@ import { workspaceToastOptions } from "../confirm-removal";
 import { api, json } from "../penelitian/view";
 
 type Mode = "production" | "trial-admin" | "trial-reader";
-type Institution = { id: number; name: string; active: boolean; canResearch: boolean; canReports: boolean; canVerify?: boolean; canReview?: boolean; canDecide?: boolean };
+type Institution = { canMonev?: boolean; id: number; name: string; active: boolean; canResearch: boolean; canReports: boolean; canVerify?: boolean; canReview?: boolean; canDecide?: boolean };
 type MonevReview = {
   id: number; proposalId: number; reviewerName: string; stage: "progress" | "final"; score: number;
   decision: "accepted" | "revision_needed"; notes: string; correctiveAction: string;
@@ -82,7 +82,7 @@ export function MonevPanel() {
     void api<{ items: Institution[]; system: boolean }>(base + "/institutions", { signal: controller.signal })
       .then((res) => {
         if (controller.signal.aborted) return;
-        const allowed = res.items.filter((i) => i.active && (res.system || i.canResearch || i.canReports || i.canVerify || i.canReview || i.canDecide));
+        const allowed = res.items.filter((i) => i.active && i.canMonev);
         setInstitutions(allowed);
         setTenant(allowed[0]?.id ?? 0);
         if (mode === "production") setSystem(res.system);

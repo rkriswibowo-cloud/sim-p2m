@@ -56,23 +56,23 @@ type projectExpenseView struct {
 }
 
 type monevProposalItem struct {
-	ProposalID      int64                `json:"proposalId"`
-	ProjectID       *int64               `json:"projectId"`
-	ProjectStatus   string               `json:"projectStatus"`
-	ContractNumber  string               `json:"contractNumber"`
-	Title           string               `json:"title"`
-	Owner           string               `json:"owner"`
-	OwnerID         int64                `json:"ownerId"`
-	Scheme          string               `json:"scheme"`
-	Period          string               `json:"period"`
-	ApprovedBudget  string               `json:"approvedBudget"`
-	TotalSpent      string               `json:"totalSpent"`
-	HasProgress     bool                 `json:"hasProgress"`
-	HasFinal        bool                 `json:"hasFinal"`
-	HasPoster       bool                 `json:"hasPoster"`
-	MonevReviews    []monevReviewView    `json:"monevReviews"`
-	Outputs         []researchOutputView `json:"outputs"`
-	Expenses        []projectExpenseView `json:"expenses"`
+	ProposalID     int64                `json:"proposalId"`
+	ProjectID      *int64               `json:"projectId"`
+	ProjectStatus  string               `json:"projectStatus"`
+	ContractNumber string               `json:"contractNumber"`
+	Title          string               `json:"title"`
+	Owner          string               `json:"owner"`
+	OwnerID        int64                `json:"ownerId"`
+	Scheme         string               `json:"scheme"`
+	Period         string               `json:"period"`
+	ApprovedBudget string               `json:"approvedBudget"`
+	TotalSpent     string               `json:"totalSpent"`
+	HasProgress    bool                 `json:"hasProgress"`
+	HasFinal       bool                 `json:"hasFinal"`
+	HasPoster      bool                 `json:"hasPoster"`
+	MonevReviews   []monevReviewView    `json:"monevReviews"`
+	Outputs        []researchOutputView `json:"outputs"`
+	Expenses       []projectExpenseView `json:"expenses"`
 }
 
 func (s service) canMonevOrVerify(ctx context.Context, a actor) (canMonev bool, canVerify bool, canClose bool) {
@@ -85,9 +85,8 @@ func (s service) canMonevOrVerify(ctx context.Context, a actor) (canMonev bool, 
 	}
 	var role string
 	canVerify = s.roleForPermission(ctx, a, researchVerify, &role) == nil
-	canReview := s.roleForPermission(ctx, a, researchReview, &role) == nil
 	canDecide := s.roleForPermission(ctx, a, researchDecide, &role) == nil
-	return canVerify || canReview, canVerify, canVerify || canDecide
+	return canVerify, canVerify, canVerify || canDecide
 }
 
 func (s service) listMonevProposals(c *gin.Context, a actor) {
@@ -97,7 +96,7 @@ func (s service) listMonevProposals(c *gin.Context, a actor) {
 	where := "p.institution_id=? AND p.funding_decision='funded'"
 	args := []any{a.tenant}
 	if !canMonev && !canVerify && !canClose {
-		where += " AND p.owner_user_id=?"
+		where += " AND p.owner_user_id=? AND " + lecturerMonevAccess
 		args = append(args, a.ID)
 	}
 
@@ -269,9 +268,9 @@ func (s service) respondMonevFollowUp(c *gin.Context, a actor) {
 	}
 	s.change(c, a, "research.monev.followup", func(ctx context.Context, tx *sql.Tx) (int64, error) {
 		res, err := tx.ExecContext(ctx, `UPDATE monitoring_reviews m
- JOIN research_proposals p ON p.institution_id=m.institution_id AND p.id=m.proposal_id
+ JOIN research_proposals p ON p.institution_id=m.institution_id AND p.id=m.proposal_id`+projectGrantJoin+`
  SET m.follow_up_status='resolved', m.follow_up_note=?
- WHERE m.institution_id=? AND m.id=? AND p.owner_user_id=?`, strings.TrimSpace(input.Note), a.tenant, monevID, a.ID)
+ WHERE m.institution_id=? AND m.id=? AND p.owner_user_id=? AND `+lecturerMonevAccess, strings.TrimSpace(input.Note), a.tenant, monevID, a.ID)
 		if err != nil {
 			return 0, err
 		}
@@ -325,7 +324,7 @@ func (s service) addProjectExpense(c *gin.Context, a actor) {
 
 	s.change(c, a, "research.expense.add", func(ctx context.Context, tx *sql.Tx) (int64, error) {
 		var owner int64
-		if err := tx.QueryRowContext(ctx, "SELECT owner_user_id FROM research_proposals WHERE institution_id=? AND id=? AND funding_decision='funded' FOR UPDATE", a.tenant, propID).Scan(&owner); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT p.owner_user_id FROM research_proposals p"+projectGrantJoin+" WHERE p.institution_id=? AND p.id=? AND "+lecturerMonevAccess+" FOR UPDATE", a.tenant, propID).Scan(&owner); err != nil {
 			return 0, err
 		}
 		if owner != a.ID {
@@ -348,8 +347,8 @@ func (s service) deleteProjectExpense(c *gin.Context, a actor) {
 	}
 	s.change(c, a, "research.expense.delete", func(ctx context.Context, tx *sql.Tx) (int64, error) {
 		res, err := tx.ExecContext(ctx, `DELETE e FROM project_expenses e
- JOIN research_proposals p ON p.institution_id=e.institution_id AND p.id=e.proposal_id
- WHERE e.institution_id=? AND e.id=? AND p.owner_user_id=?`, a.tenant, expID, a.ID)
+ JOIN research_proposals p ON p.institution_id=e.institution_id AND p.id=e.proposal_id`+projectGrantJoin+`
+ WHERE e.institution_id=? AND e.id=? AND p.owner_user_id=? AND `+lecturerMonevAccess, a.tenant, expID, a.ID)
 		if err != nil {
 			return 0, err
 		}
@@ -385,7 +384,7 @@ func (s service) saveResearchOutput(c *gin.Context, a actor) {
 	}
 	s.change(c, a, "research.output.save", func(ctx context.Context, tx *sql.Tx) (int64, error) {
 		var owner int64
-		if err := tx.QueryRowContext(ctx, "SELECT owner_user_id FROM research_proposals WHERE institution_id=? AND id=? AND funding_decision='funded' FOR UPDATE", a.tenant, propID).Scan(&owner); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT p.owner_user_id FROM research_proposals p"+projectGrantJoin+" WHERE p.institution_id=? AND p.id=? AND "+lecturerMonevAccess+" FOR UPDATE", a.tenant, propID).Scan(&owner); err != nil {
 			return 0, err
 		}
 		if owner != a.ID {
@@ -412,7 +411,10 @@ func (s service) uploadOutputProof(c *gin.Context, a actor) {
 		return
 	}
 	s.change(c, a, "research.output.proof", func(ctx context.Context, tx *sql.Tx) (int64, error) {
-		res, err := tx.ExecContext(ctx, "UPDATE research_outputs SET proof_mime=?, proof_content=? WHERE institution_id=? AND id=? AND owner_user_id=?",
+		res, err := tx.ExecContext(ctx, `UPDATE research_outputs o
+ JOIN research_proposals p ON p.institution_id=o.institution_id AND p.id=o.proposal_id`+projectGrantJoin+`
+ SET o.proof_mime=?,o.proof_content=?
+ WHERE o.institution_id=? AND o.id=? AND p.owner_user_id=? AND `+lecturerMonevAccess,
 			mimeType, content, a.tenant, outID, a.ID)
 		if err != nil {
 			return 0, err
@@ -433,9 +435,12 @@ func (s service) downloadOutputProof(c *gin.Context, a actor) {
 	ctx := c.Request.Context()
 	canMonev, canVerify, canClose := s.canMonevOrVerify(ctx, a)
 	var ownerID int64
+	var lecturerAllowed bool
 	var mimeType string
 	var content []byte
-	err := s.db.QueryRowContext(ctx, "SELECT owner_user_id, proof_mime, proof_content FROM research_outputs WHERE institution_id=? AND id=?", a.tenant, outID).Scan(&ownerID, &mimeType, &content)
+	err := s.db.QueryRowContext(ctx, `SELECT p.owner_user_id,(`+lecturerMonevAccess+`),o.proof_mime,o.proof_content FROM research_outputs o
+ JOIN research_proposals p ON p.institution_id=o.institution_id AND p.id=o.proposal_id`+projectGrantJoin+`
+ WHERE o.institution_id=? AND o.id=?`, a.tenant, outID).Scan(&ownerID, &lecturerAllowed, &mimeType, &content)
 	if errors.Is(err, sql.ErrNoRows) || len(content) == 0 {
 		c.Status(404)
 		return
@@ -444,7 +449,7 @@ func (s service) downloadOutputProof(c *gin.Context, a actor) {
 		c.Status(503)
 		return
 	}
-	if !canMonev && !canVerify && !canClose && ownerID != a.ID {
+	if !canMonev && !canVerify && !canClose && (ownerID != a.ID || !lecturerAllowed) {
 		c.Status(403)
 		return
 	}
@@ -529,4 +534,3 @@ func (s service) closeProject(c *gin.Context, a actor) {
 		return projID, nil
 	})
 }
-
