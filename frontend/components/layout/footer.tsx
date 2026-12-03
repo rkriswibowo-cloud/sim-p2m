@@ -21,6 +21,15 @@ export function BrandCredit({ className }: { className?: string }) {
         className="font-semibold text-brand transition-colors hover:text-brand/80 hover:underline"
       >
         {siteConfig.distributor.name}
+      </a>{" "}
+      &bull; Customized by{" "}
+      <a
+        href={siteConfig.maintainer.url}
+        target="_blank"
+        rel="noopener"
+        className="font-semibold text-brand transition-colors hover:text-brand/80 hover:underline"
+      >
+        {siteConfig.maintainer.name}
       </a>
       .
     </p>

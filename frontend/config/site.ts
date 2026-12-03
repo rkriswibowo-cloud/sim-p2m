@@ -17,6 +17,10 @@ export const siteConfig = {
     name: "ThemeWagon",
     url: "https://themewagon.com",
   },
+  maintainer: {
+    name: "Rony Kriswibowo",
+    url: "https://ronykriswibowo.com",
+  },
 } as const;
 
 // Signed-in demo user shown in the header menu and profile pages
